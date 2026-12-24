@@ -1,0 +1,17 @@
+{
+  "name": "controle-streaming",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Abre filmes e séries no navegador do notebook a partir do celular",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node servidor.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

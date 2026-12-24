@@ -1,0 +1,6 @@
+node_modules/
+chave.txt
+.env
+dados/
+*.log
+.sincronizado

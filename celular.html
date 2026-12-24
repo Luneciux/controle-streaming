@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0e1b">
+<title>Controle Streaming</title>
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg class="simbolos" aria-hidden="true">
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-listas" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4.5L6 20z"/></symbol>
+  <symbol id="i-perfil" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.500 1.500 7.500 5.500"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-fechar" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-lapis" viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h4l1.500-2.500h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.300"/></symbol>
+  <symbol id="i-filtro" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
+  <symbol id="i-sobe" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-desce" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path class="cheio" d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path class="cheio" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></symbol>
+  <symbol id="i-playpausa" viewBox="0 0 24 24"><path class="cheio" d="M4 5v14l9-7zM15 5h2v14h-2zM19 5h2v14h-2z"/></symbol>
+  <symbol id="i-estrela" viewBox="0 0 24 24"><path class="cheio" d="m12 3.500 2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.900 6.700 19.900l1.200-6L3.400 9.800l6-.7z"/></symbol>
+  <symbol id="i-volta10" viewBox="0 0 24 24"><path d="M12 5a7.500 7.500 0 1 1-7 5M12 5 8.500 2.500M12 5 8.500 8"/></symbol>
+  <symbol id="i-vai10" viewBox="0 0 24 24"><path d="M12 5a7.500 7.500 0 1 0 7 5M12 5l3.500-2.500M12 5l3.500 3"/></symbol>
+  <symbol id="i-volmenos" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 12h5"/></symbol>
+  <symbol id="i-volmais" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 12h6M18.500 9v6"/></symbol>
+  <symbol id="i-mudo" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+  <symbol id="i-tela" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+</svg>
+<main>
+  <section id="inicio" hidden></section>
+
+  <section id="buscar" hidden>
+    <h1>Buscar</h1>
+    <form id="busca" role="search">
+      <svg class="icone" aria-hidden="true"><use href="#i-buscar"/></svg>
+      <input id="texto" type="search" enterkeyhint="search" maxlength="100" autocomplete="off"
+        placeholder="Filme ou série" aria-label="Buscar filme ou série">
+    </form>
+    <div id="ativos" class="fichas"></div>
+    <div id="temas" class="bento"></div>
+    <div id="resultados" hidden>
+      <p id="aviso" role="status"></p>
+      <div id="grade" class="grade"></div>
+      <button id="mais" type="button" class="cheio" hidden>Carregar mais</button>
+    </div>
+  </section>
+
+  <section id="listas" hidden></section>
+  <section id="lista" hidden></section>
+
+  <section id="perfil" hidden>
+    <div id="perfis"></div>
+    <footer>
+      <a href="#/player">Controle do vídeo</a>
+      <a href="#/sobre">Sobre e créditos</a>
+      <a href="teste">Teste de reprodução</a>
+      <p id="uso"></p>
+    </footer>
+  </section>
+
+  <section id="titulo" hidden></section>
+
+  <section id="player" hidden>
+    <button id="minimizar" type="button" class="redondo" aria-label="Minimizar"><svg class="icone" aria-hidden="true"><use href="#i-desce"/></svg></button>
+    <div id="assistindo"></div>
+    <div id="aviso-busca" hidden>
+      <p id="busca-texto" role="status"></p>
+      <p id="busca-passo" class="passo"></p>
+      <button type="button" id="nao-era">Não era este título</button>
+    </div>
+    <div id="andamento" hidden>
+      <progress id="barra" max="1" value="0" aria-label="Andamento do vídeo"></progress>
+      <p id="tempo"></p>
+    </div>
+    <div id="controle" role="group" aria-label="Controle do vídeo no notebook">
+      <button type="button" data-acao="back" aria-label="Voltar 10 segundos"><svg class="icone" aria-hidden="true"><use href="#i-volta10"/></svg><small>10</small></button>
+      <button type="button" data-acao="playpause" class="principal" aria-label="Play ou pausa"></button>
+      <button type="button" data-acao="forward" aria-label="Avançar 10 segundos"><svg class="icone" aria-hidden="true"><use href="#i-vai10"/></svg><small>10</small></button>
+      <button type="button" data-acao="voldown" data-repete aria-label="Diminuir volume do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-volmenos"/></svg></button>
+      <button type="button" data-acao="mute" aria-label="Ligar ou desligar o som do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-mudo"/></svg></button>
+      <button type="button" data-acao="volup" data-repete aria-label="Aumentar volume do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-volmais"/></svg></button>
+      <button type="button" data-acao="fullscreen" class="inteira" aria-label="Entrar ou sair da tela cheia"><svg class="icone" aria-hidden="true"><use href="#i-tela"/></svg><span>Tela cheia</span></button>
+    </div>
+    <button id="proximo" type="button" class="cheio" hidden>Próximo episódio</button>
+    <label class="chave"><input type="checkbox" id="pular" checked> Pular aberturas e anúncios puláveis</label>
+    <p id="sem-extensao">Isso e o tempo do vídeo dependem da extensão instalada no Chrome do notebook.</p>
+    <button id="fechar" type="button" class="cheio">Fechar streaming</button>
+  </section>
+
+  <section id="sobre" hidden>
+    <a class="voltar" href="#/perfil">Perfil</a>
+    <h1>Sobre</h1>
+    <p>Catálogo, sinopses e pôsteres: TMDB.</p>
+    <p lang="en">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    <p>Links e disponibilidade: Streaming Availability API, da Movie of the Night.</p>
+    <p>Disponibilidade por streaming no catálogo: JustWatch, por meio do TMDB.</p>
+  </section>
+</main>
+<div id="rodape">
+  <div id="recado" role="status"></div>
+  <div id="faixa" hidden>
+    <a href="#/player" aria-label="Abrir o controle do vídeo"></a>
+    <button type="button" data-acao="playpause" class="redondo" aria-label="Play ou pausa"></button>
+  </div>
+  <nav aria-label="Telas">
+    <a href="#/" data-tela="inicio"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg><span>Início</span></a>
+    <a href="#/buscar" data-tela="buscar"><svg class="icone" aria-hidden="true"><use href="#i-buscar"/></svg><span>Buscar</span></a>
+    <a href="#/listas" data-tela="listas"><svg class="icone" aria-hidden="true"><use href="#i-listas"/></svg><span>Listas</span></a>
+    <a href="#/perfil" data-tela="perfil"><span id="nav-avatar"><svg class="icone" aria-hidden="true"><use href="#i-perfil"/></svg></span><span>Perfil</span></a>
+  </nav>
+</div>
+</body>
+</html>

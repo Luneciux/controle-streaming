@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Teste de reprodução</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 34rem; padding: 1rem; background: #111318; color: #f2f3f5;
+    font: 1.1rem/1.4 system-ui, sans-serif; }
+  h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
+  h2 { font-size: 1.25rem; margin: 0; }
+  p { margin: .3rem 0 .8rem; color: #b9c0cc; }
+  .cartao { background: #1c2028; border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+  button { display: block; width: 100%; min-height: 3.4rem; padding: .7rem 1rem; border: 0; border-radius: 12px;
+    background: #3b6cf6; color: #fff; font: inherit; font-weight: 600; }
+  button:disabled { opacity: .55; }
+  .opcoes button { margin-top: .5rem; background: #2d333f; font-weight: 500; }
+  .opcoes button[aria-pressed="true"] { background: #1f7a4d; }
+  .estado { margin: .8rem 0 0; color: #f2f3f5; }
+  .estado:empty { display: none; }
+  .estado.erro { color: #ff9b9b; }
+  label { display: block; margin-bottom: .5rem; }
+  input, textarea { width: 100%; padding: .9rem; margin-bottom: .8rem; border: 1px solid #596172; border-radius: 12px;
+    background: #111318; color: inherit; font: inherit; }
+  :focus-visible { outline: 3px solid #a9c1ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<p><a href="./" style="color:#a9c1ff">Voltar ao catálogo</a></p>
+<h1>Teste de reprodução</h1>
+<main>
+  <div id="servicos"><p>Carregando…</p></div>
+
+  <form id="outro" class="cartao" novalidate>
+    <h2>Outro link</h2>
+    <p>Netflix, Prime Video, HBO Max ou Crunchyroll.</p>
+    <label for="link">Cole o link aqui</label>
+    <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://">
+    <button type="submit">Reproduzir no notebook</button>
+    <p class="estado" role="status"></p>
+    <div class="opcoes"></div>
+  </form>
+
+  <section class="cartao">
+    <h2>Resumo do teste</h2>
+    <p>As respostas ficam guardadas neste celular.</p>
+    <textarea id="resumo" rows="6" readonly aria-label="Resumo das respostas"></textarea>
+    <button id="copiar" type="button">Copiar resumo</button>
+    <p id="copiado" class="estado" role="status"></p>
+  </section>
+</main>
+
+<script>
+const OPCOES = ['Tocou sozinho', 'Abriu, mas precisei dar play', 'Pediu perfil ou login', 'Não abriu ou deu erro'];
+const GUARDADO = 'controle-streaming-respostas';
+const resumo = document.getElementById('resumo');
+
+let respostas = {};
+try { respostas = JSON.parse(localStorage.getItem(GUARDADO)) || {}; } catch {}
+
+function criar(tag, texto, classe) {
+  const el = document.createElement(tag);
+  if (texto) el.textContent = texto;
+  if (classe) el.className = classe;
+  return el;
+}
+
+function atualizarResumo() {
+  const linhas = Object.values(respostas).map((r) => `${r.nome}: ${r.resposta}`);
+  resumo.value = linhas.length ? linhas.join('\n') : 'Nenhuma resposta ainda.';
+}
+
+function mostrarEstado(el, texto, erro = false) {
+  el.textContent = texto;
+  el.classList.toggle('erro', erro);
+}
+
+function perguntar(area, id, nome) {
+  const botoes = OPCOES.map((opcao) => {
+    const botao = criar('button', opcao);
+    botao.type = 'button';
+    botao.addEventListener('click', () => {
+      respostas[id] = { nome, resposta: opcao };
+      try { localStorage.setItem(GUARDADO, JSON.stringify(respostas)); } catch {}
+      marcar();
+      atualizarResumo();
+    });
+    return botao;
+  });
+  const marcar = () => botoes.forEach((b) => b.setAttribute('aria-pressed', String(respostas[id]?.resposta === b.textContent)));
+  marcar();
+  area.replaceChildren(criar('p', 'O que aconteceu no notebook?', 'estado'), ...botoes);
+}
+
+async function pedir(caminho, opcoes) {
+  let resposta;
+  try {
+    resposta = await fetch(caminho, opcoes);
+  } catch {
+    throw new Error('Não consegui falar com o notebook. Confira se o programa está aberto e o Wi-Fi é o mesmo.');
+  }
+  const dados = await resposta.json().catch(() => ({}));
+  if (!resposta.ok) throw new Error(dados.erro || 'Algo deu errado no notebook.');
+  return dados;
+}
+
+async function reproduzir({ corpo, botao, estado, opcoes, id, nome }) {
+  botao.disabled = true;
+  opcoes.replaceChildren();
+  mostrarEstado(estado, 'Abrindo…');
+  try {
+    await pedir('api/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+    });
+    mostrarEstado(estado, 'Enviado para o navegador do notebook.');
+    perguntar(opcoes, id, nome);
+  } catch (erro) {
+    mostrarEstado(estado, erro.message, true);
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+function cartao({ id, nome, titulo }) {
+  const el = criar('section', '', 'cartao');
+  const botao = criar('button', 'Reproduzir no notebook');
+  botao.type = 'button';
+  botao.setAttribute('aria-label', `Reproduzir ${titulo} no notebook, ${nome}`);
+  const estado = criar('p', '', 'estado');
+  estado.setAttribute('role', 'status');
+  const opcoes = criar('div', '', 'opcoes');
+  botao.addEventListener('click', () =>
+    reproduzir({ corpo: { service: id }, botao, estado, opcoes, id, nome: `${nome} (${titulo})` }));
+  el.append(criar('h2', nome), criar('p', titulo), botao, estado, opcoes);
+  return el;
+}
+
+const outro = document.getElementById('outro');
+outro.addEventListener('submit', (evento) => {
+  evento.preventDefault();
+  const url = document.getElementById('link').value.trim();
+  const estado = outro.querySelector('.estado');
+  if (!url) return mostrarEstado(estado, 'Cole um link primeiro.', true);
+  reproduzir({
+    corpo: { url },
+    botao: outro.querySelector('button[type="submit"]'),
+    estado,
+    opcoes: outro.querySelector('.opcoes'),
+    id: `link:${url}`,
+    nome: url,
+  });
+});
+
+document.getElementById('copiar').addEventListener('click', () => {
+  // A página é http, então navigator.clipboard não existe aqui.
+  resumo.focus();
+  resumo.setSelectionRange(0, resumo.value.length);
+  let copiou = false;
+  try { copiou = document.execCommand('copy'); } catch {}
+  mostrarEstado(document.getElementById('copiado'),
+    copiou ? 'Copiado.' : 'Não consegui copiar. Segure o dedo no texto acima e copie.', !copiou);
+});
+
+atualizarResumo();
+const lista = document.getElementById('servicos');
+pedir('api/services')
+  .then((servicos) => lista.replaceChildren(...servicos.map(cartao)))
+  .catch((erro) => lista.replaceChildren(criar('p', erro.message, 'estado erro')));
+</script>
+</body>
+</html>
