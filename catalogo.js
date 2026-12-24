@@ -14,6 +14,10 @@ const NOMES_TMDB = {
   crunchyroll: ['crunchyroll'],
 };
 
+// Gêneros de séries que o TMDB não traduz.
+const GENEROS = { "Action & Adventure": "Ação e aventura", "Sci-Fi & Fantasy": "Ficção e fantasia", "War & Politics": "Guerra e política", Kids: "Infantil", Soap: "Novela", News: "Notícias", Talk: "Entrevistas" };
+const nomeDoGenero = (nome) => GENEROS[nome] ?? nome;
+
 const servicoTmdb = (nome) =>
   Object.keys(NOMES_TMDB).find((id) => NOMES_TMDB[id].includes(nome.trim().toLowerCase())) ?? null;
 
@@ -138,7 +142,7 @@ export function criarCatalogo({ buscar = fetch, chaves = lerChaves, agora = Date
   }
 
   async function titulo({ tipo, id }) {
-    const dados = await consultar(`${tipo}/${id}`, { append_to_response: `watch/providers,${tipo === 'movie' ? 'release_dates' : 'content_ratings'}` });
+    const dados = await consultar(`${tipo}/${id}`, { append_to_response: `watch/providers,credits,${tipo === 'movie' ? 'release_dates' : 'content_ratings'}` });
     const brasil = dados['watch/providers']?.results?.BR ?? {};
     const ondeAssistir = Object.entries(TIPOS_OFERTA)
       .flatMap(([chave, oferta]) => (brasil[chave] ?? []).map((p) => ({ nome: p.provider_name, oferta, servico: servicoTmdb(p.provider_name) })));
@@ -148,9 +152,10 @@ export function criarCatalogo({ buscar = fetch, chaves = lerChaves, agora = Date
       ...resumir(dados, tipo),
       original: dados.original_title || dados.original_name || null,
       sinopse: dados.overview || '',
-      generos: (dados.genres ?? []).map((g) => g.name),
+      generos: (dados.genres ?? []).map((g) => nomeDoGenero(g.name)),
       duracao: dados.runtime || null,
       classificacao: classificacao(dados),
+      elenco: (dados.credits?.cast ?? []).slice(0, 12).map((p) => ({ nome: p.name, personagem: p.character || '', foto: poster(p.profile_path) })),
       reproduzir: Object.keys(STREAMINGS).filter((s) => incluidos.has(s)).map((s) => ({ id: s, nome: STREAMINGS[s] })),
       outros: ondeAssistir.filter((o) => !(o.servico && incluidos.has(o.servico) && ['subscription', 'free'].includes(o.oferta)))
         .map(({ nome, oferta }) => ({ nome, oferta })),
@@ -180,8 +185,17 @@ export function criarCatalogo({ buscar = fetch, chaves = lerChaves, agora = Date
   return {
     titulo,
 
+    /** { netflix: '/logo.jpg' }, dos logos que o TMDB fornece. */
+    async logos() {
+      const { results = [] } = await consultar('watch/providers/movie', { watch_region: 'BR' });
+      const logos = {};
+      for (const p of results) logos[servicoTmdb(p.provider_name)] ??= poster(p.logo_path);
+      delete logos.null;
+      return logos;
+    },
+
     async generos(tipo) {
-      return ((await consultar(`genre/${tipo}/list`)).genres ?? []).map(({ id, name }) => ({ id, nome: name }));
+      return ((await consultar(`genre/${tipo}/list`)).genres ?? []).map(({ id, name }) => ({ id, nome: nomeDoGenero(name) }));
     },
 
     parecidos: async (alvo) => soDisponiveis((await parecidos(alvo)).slice(0, 18)),
@@ -274,6 +288,8 @@ export function criarCatalogo({ buscar = fetch, chaves = lerChaves, agora = Date
       return (dados.episodes ?? []).map((e) => ({
         numero: e.episode_number,
         nome: e.name || `Episódio ${e.episode_number}`,
+        imagem: poster(e.still_path),
+        duracao: e.runtime || null,
         tituloIngles: titulos.get(e.episode_number) ?? '', // para conferir com a fonte de links
       }));
     },

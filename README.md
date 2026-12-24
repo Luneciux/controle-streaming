@@ -48,5 +48,6 @@ Funciona com Netflix, Prime Video, HBO Max, Disney+ e Crunchyroll, no catálogo 
 - Catálogo e imagens: [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Disponibilidade no catálogo: [JustWatch](https://www.justwatch.com/), por meio do TMDB.
 - Links: [Streaming Availability API](https://www.movieofthenight.com/about/api), da Movie of the Night.
+- Fonte: [Onest](https://github.com/googlefonts/onest), com a licença SIL Open Font (em `fontes/`).
 
 Projeto pessoal e não comercial, sem vínculo com os streamings citados.

@@ -48,6 +48,7 @@ Confira cada passo antes de ir para o próximo.
 - `achados.js`: páginas que a extensão encontrou na busca do streaming.
 - `controle.js`: teclas no Windows. `ponte.js`: conversa com a extensão. `comum.js`: links aceitos e chaves.
 - `celular.html`, `estilo.css`, `app.js` e `celular/`: a página do celular, sem framework. Texto entra só por `textContent`.
+- `fontes/`: a fonte Onest (licença OFL, no mesmo diretório), servida pelo próprio app.
 - `extensao/`: Manifest V3. O campo `key` do manifesto é público e mantém o id fixo que o servidor confere.
 
 A política de segurança da página não permite script nem estilo dentro do HTML.

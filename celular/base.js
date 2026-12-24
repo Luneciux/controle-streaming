@@ -57,6 +57,23 @@ export function criarPoster(item, largura = 342) {
   return img;
 }
 
+export const enderecoDaImagem = (caminho, largura) => `https://image.tmdb.org/t/p/w${largura}${caminho}`;
+
+/** Imagem horizontal. Sem ela, fica o espaço escuro. */
+export function criarQuadro(caminho, largura = 300) {
+  const quadro = criar('span', { classe: 'quadro' });
+  if (!caminho) return quadro;
+  const img = criar('img', { alt: '', loading: 'lazy', decoding: 'async' });
+  img.addEventListener('error', () => img.remove());
+  img.src = enderecoDaImagem(caminho, largura);
+  quadro.append(img);
+  return quadro;
+}
+
+export function criarBarra(parte, rotulo) {
+  return criar('progress', { max: 1, value: Math.min(parte, 1), rotulo });
+}
+
 export function criarAvatar(perfil, classe = '') {
   const vazio = () => criar('span', { classe: `avatar vazio ${classe}`, texto: (perfil?.nome ?? '?').slice(0, 1).toUpperCase() });
   if (!perfil?.avatar) return vazio();

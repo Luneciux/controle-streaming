@@ -33,7 +33,7 @@ const SERIE = {
 };
 const TMDB = {
   'watch/providers/movie': { results: [
-    { provider_id: 8, provider_name: 'Netflix' },
+    { provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' },
     { provider_id: 119, provider_name: 'Amazon Prime Video' },
     { provider_id: 999, provider_name: 'HBO Max Amazon Channel' },
   ] },
@@ -46,10 +46,10 @@ const TMDB = {
     { id: 2, media_type: 'person', name: 'Pessoa' },
   ] },
   'tv/1': {
-    id: 1, name: 'Série', first_air_date: '2016-07-15', overview: 'Sinopse', seasons: [{ season_number: 1, name: 'Temporada 1', episode_count: 2 }],
+    id: 1, name: 'Série', first_air_date: '2016-07-15', overview: 'Sinopse', genres: [{ id: 1, name: 'Action & Adventure' }], credits: { cast: [{ name: 'Atriz', character: 'Ela', profile_path: '/a.jpg' }] }, seasons: [{ season_number: 1, name: 'Temporada 1', episode_count: 2 }],
     'watch/providers': { results: { BR: { flatrate: [{ provider_name: 'Netflix' }] } } },
   },
-  'tv/1/season/1': { episodes: [{ episode_number: 1, name: 'One -II-' }, { episode_number: 2, name: 'Two' }] },
+  'tv/1/season/1': { episodes: [{ episode_number: 1, name: 'One -II-', still_path: '/e1.jpg', runtime: 48 }, { episode_number: 2, name: 'Two' }] },
 };
 
 let pasta;
@@ -311,4 +311,14 @@ test('procurar nos meus streamings gasta 1 consulta e salva', async () => {
   assert.equal((await api('onde/tv/1')).dados.salvo, true);
   await api('links', { tipo: 'tv', id: 1 });
   assert.equal(pedidosMotn().length, 1);
+});
+
+test('logos, elenco, gêneros em português e imagem dos episódios não gastam consulta', async () => {
+  const { netflix, prime } = (await api('logos')).dados;
+  assert.deepEqual([netflix, prime], ['/n.jpg', null]);
+  const { elenco, generos } = (await api('titulo/tv/1')).dados;
+  assert.deepEqual([elenco, generos], [[{ nome: 'Atriz', personagem: 'Ela', foto: '/a.jpg' }], ['Ação e aventura']]);
+  const [um, dois] = (await api('temporada/1/1')).dados;
+  assert.deepEqual([um.imagem, um.duracao, dois.imagem, dois.duracao], ['/e1.jpg', 48, null, null]);
+  assert.equal(pedidosMotn().length, 0);
 });

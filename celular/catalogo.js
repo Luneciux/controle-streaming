@@ -1,7 +1,6 @@
-import { $, STREAMINGS, abrirJanela, botao, criar, icone, nomeDoTipo, pedir, plural } from './base.js';
+import { $, STREAMINGS, abrirJanela, botao, criar, criarAvatar, criarBarra, criarPoster, criarQuadro, enderecoDaImagem, icone, nomeDoTipo, pedir, plural } from './base.js';
 import { cartao, salvarEmLista } from './listas.js';
 import { casa, streamingsDaCasa } from './perfis.js';
-import { imagemDeFundo, linhaDeDados } from './titulo.js';
 
 /* ---------- Fileiras ---------- */
 
@@ -14,54 +13,121 @@ const vigia = new IntersectionObserver((entradas) => {
   }
 }, { rootMargin: '500px' });
 
-function fileira(nome, buscar, legenda) {
-  const fila = criar('div', { classe: 'fila' }, ...Array.from({ length: 6 }, () => criar('div', { classe: 'cartao' }, criar('div', { classe: 'poster espera' }))));
-  const area = criar('section', { classe: 'fileira' }, criar('h2', { texto: nome }), fila);
-  const mostrar = (itens) => (itens.length ? fila.replaceChildren(...itens.map((i) => cartao(i, legenda?.(i)))) : area.remove());
-  if (Array.isArray(buscar)) mostrar(buscar);
+const populares = (filtros) => pedir(`populares?${new URLSearchParams(filtros)}`).then((r) => r.itens);
+
+/** origem = itens prontos, ou os filtros da busca. Com filtros, a seta abre a lista inteira. */
+function fileira(nome, origem, desenho = cartao) {
+  const fila = criar('div', { classe: 'fila' }, ...Array.from({ length: 5 }, () => criar('div', { classe: 'cartao' }, criar('div', { classe: 'poster espera' }))));
+  const pronta = Array.isArray(origem);
+  const titulo = pronta ? criar('span', { texto: nome }) : botao(nome, () => verTudo(origem), { simbolo: 'direita', classe: 'texto', rotulo: `${nome}: ver tudo` });
+  const area = criar('section', { classe: 'fileira' }, criar('h2', {}, titulo), fila);
+  const mostrar = (itens) => (itens.length ? fila.replaceChildren(...itens.map((i) => desenho(i))) : area.remove());
+  if (pronta) mostrar(origem);
   else {
-    area.carregar = () => buscar().then(mostrar, () => area.remove());
+    area.carregar = () => populares(origem).then(mostrar, () => area.remove());
     vigia.observe(area);
   }
   return area;
 }
 
-const populares = (filtros) => pedir(`populares?${new URLSearchParams(filtros)}`).then((r) => r.itens);
 const motivo = ({ porque }) => porque && `Porque você ${porque.salvou ? 'salvou' : 'abriu'} ${porque.titulo}`;
+
+function cartaoDeContinuar(item) {
+  const { progresso } = item;
+  const falta = progresso && Math.max(1, Math.round((progresso.duracao - progresso.tempo) / 60));
+  const quadro = criarQuadro(item.fundo, 500);
+  if (progresso) quadro.append(criarBarra(progresso.tempo / progresso.duracao, 'Quanto já foi visto'));
+  return criar('a', { classe: 'continuar', href: `#/${item.tipo}/${item.id}` }, quadro, criar('b', { texto: item.titulo }),
+    criar('small', { texto: [item.episodio && `T${item.temporada}, ep. ${item.episodio}`, falta ? `${falta >= 60 ? `${Math.floor(falta / 60)} h ${falta % 60}` : falta} min restantes` : STREAMINGS[item.servico]].filter(Boolean).join(' · ') }));
+}
 
 /* ---------- Início ---------- */
 
-async function mostrarDestaque(area, item) {
-  const titulo = await pedir(`titulo/${item.tipo}/${item.id}`);
-  area.replaceChildren(imagemDeFundo(titulo), criar('div', { classe: 'chamada' },
-    criar('h1', { texto: titulo.titulo }), linhaDeDados(titulo), criar('p', { classe: 'curta', texto: titulo.sinopse }),
-    criar('div', { classe: 'acoes' },
-      criar('a', { classe: 'botao principal', href: `#/${item.tipo}/${item.id}` }, icone('play'), criar('span', { texto: 'Assistir' })),
-      botao('Lista', () => salvarEmLista(titulo), { simbolo: 'mais', rotulo: 'Adicionar à lista' }))));
+let streamingDoInicio = '';
+
+/** Pôsteres grandes que encaixam ao deslizar. O texto e a luz de fundo seguem o do meio. */
+function carrossel(itens) {
+  const luz = criar('div', { classe: 'luz' });
+  const pista = criar('div', { classe: 'pista' }, ...itens.map((i) => criar('a', { href: `#/${i.tipo}/${i.id}`, rotulo: i.titulo }, criarPoster(i, 500))));
+  const texto = criar('div', { classe: 'chamada' });
+  const pontos = criar('div', { classe: 'pontos' }, ...itens.map(() => criar('i')));
+  pontos.setAttribute('aria-hidden', 'true');
+  let atual = -1;
+  function mostrar(n) {
+    if (n === atual) return;
+    atual = n;
+    const item = itens[n];
+    [...pontos.children].forEach((p, i) => p.classList.toggle('ativo', i === n));
+    [...pista.children].forEach((p, i) => p.classList.toggle('ativo', i === n));
+    const img = criar('img', { alt: '' });
+    img.src = enderecoDaImagem(item.poster, 92);
+    luz.replaceChildren(img);
+    texto.replaceChildren(criar('h2', { texto: item.titulo }),
+      criar('p', { texto: motivo(item) || [nomeDoTipo(item.tipo), item.ano, item.nota && `nota ${item.nota.toLocaleString('pt-BR')}`].filter(Boolean).join(' · ') }),
+      criar('div', { classe: 'acoes' }, criar('a', { classe: 'botao principal', href: `#/${item.tipo}/${item.id}` }, icone('play'), criar('span', { texto: 'Assistir' })),
+        botao('', () => salvarEmLista(item), { simbolo: 'mais', classe: 'redondo', rotulo: `Adicionar ${item.titulo} à lista` })));
+  }
+  const olho = new IntersectionObserver((entradas) => {
+    for (const e of entradas) if (e.isIntersecting) mostrar([...pista.children].indexOf(e.target));
+  }, { root: pista, rootMargin: innerWidth >= 768 ? '0px -75% 0px 0px' : '0px -45% 0px -45%' });
+  for (const a of pista.children) olho.observe(a);
+  mostrar(0);
+  return [luz, pista, texto, pontos];
+}
+
+function saudacao() {
+  const hora = new Date().getHours();
+  return `${hora < 5 || hora >= 18 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde'}${casa.eu ? `, ${casa.eu.nome}` : ''}`;
 }
 
 export async function telaInicio(area) {
-  const destaque = criar('div', { classe: 'destaque' }, criar('div', { classe: 'fundo' }));
-  const pessoal = criar('div');
-  const generos = { 28: 'Ação', 35: 'Comédia', 16: 'Animação', 53: 'Suspense', 878: 'Ficção científica', 10749: 'Romance' };
-  const emAlta = populares({ tipo: 'movie' });
-  area.replaceChildren(destaque, pessoal,
-    fileira('Filmes em alta', () => emAlta),
-    fileira('Séries em alta', () => populares({ tipo: 'tv' })),
-    ...streamingsDaCasa()
-      .map(([id, nome]) => fileira(`Em alta: ${nome}`, () => populares({ tipo: 'movie', streaming: id }))),
-    ...Object.entries(generos).map(([id, nome]) => fileira(nome, () => populares({ tipo: 'movie', generos: id }))));
+  const destaque = criar('div', { classe: 'destaque' }, criar('div', { classe: 'pista' }, criar('span', { classe: 'poster espera' })));
+  const fileiras = criar('div');
+  const marcas = criar('div', { classe: 'fila marcas', role: 'group', rotulo: 'Streaming' });
+  const perfil = criar('a', { classe: 'eu', href: '#/perfil', rotulo: 'Perfil' }, criarAvatar(casa.eu));
+  area.replaceChildren(criar('div', { classe: 'topo' }, criar('h1', { texto: saudacao() }), perfil), marcas, destaque, fileiras);
 
-  let { continuar, praVoce, juntos } = { continuar: [], praVoce: [], juntos: [] };
-  if (casa.eu) ({ continuar, praVoce, juntos } = await pedir(`inicio?perfil=${casa.eu.id}`));
-  pessoal.replaceChildren(
-    ...(continuar.length ? [fileira('Continue de onde parou', continuar, (i) => (i.episodio ? `T${i.temporada}, ep. ${i.episodio}` : STREAMINGS[i.servico]))] : []),
-    ...(praVoce.length ? [fileira(`Para ${casa.eu.nome}`, praVoce, motivo)]
-      : casa.eu ? [fileira('Bem avaliados', () => populares({ tipo: 'movie', ordem: 'nota' }))] : []),
-    ...(juntos.length ? [fileira('Para ver juntos', juntos)] : []));
-  // Um título diferente a cada dia, entre os primeiros.
-  const candidatos = (praVoce.length ? praVoce : await emAlta).filter((i) => i.fundo).slice(0, 7);
-  if (candidatos.length) await mostrarDestaque(destaque, candidatos[new Date().getDate() % candidatos.length]);
+  if (!streamingsDaCasa().some(([id]) => id === streamingDoInicio)) streamingDoInicio = '';
+  pedir('logos').catch(() => ({})).then((logos) => marcas.replaceChildren(...streamingsDaCasa().map(([id, nome]) => {
+    const b = criar('button', { rotulo: nome });
+    if (logos[id]) {
+      const img = criar('img', { alt: '', decoding: 'async' });
+      img.src = enderecoDaImagem(logos[id], 92);
+      b.append(img);
+    }
+    b.append(criar('span', { texto: nome }));
+    b.setAttribute('aria-pressed', String(id === streamingDoInicio));
+    b.addEventListener('click', () => {
+      streamingDoInicio = id === streamingDoInicio ? '' : id;
+      for (const outro of marcas.children) outro.setAttribute('aria-pressed', String(outro === b && streamingDoInicio !== ''));
+      preencher();
+    });
+    return b;
+  })));
+
+  let vezInicio = 0;
+  async function preencher() {
+    const minha = ++vezInicio;
+    const so = streamingDoInicio ? { streaming: streamingDoInicio } : {};
+    const emAlta = await populares({ tipo: 'movie', ...so });
+    let pessoal = { continuar: [], praVoce: [], juntos: [] };
+    if (casa.eu && !streamingDoInicio) pessoal = await pedir(`inicio?perfil=${casa.eu.id}`);
+    if (minha !== vezInicio) return;
+    const { continuar, praVoce, juntos } = pessoal;
+    const grandes = (praVoce.length ? praVoce : emAlta).filter((i) => i.poster).slice(0, 7);
+    if (grandes.length) destaque.replaceChildren(...carrossel(grandes));
+    const generos = { 28: 'Ação', 35: 'Comédia', 16: 'Animação', 53: 'Suspense', 878: 'Ficção científica', 10749: 'Romance' };
+    fileiras.replaceChildren(
+      ...(continuar.length ? [fileira('Continuar assistindo', continuar, cartaoDeContinuar)] : []),
+      fileira('Filmes em alta', { tipo: 'movie', ...so }),
+      fileira('Séries em alta', { tipo: 'tv', ...so }),
+      ...(praVoce.length > 7 ? [fileira('Para você', praVoce.slice(7))] : []),
+      ...(juntos.length ? [fileira('Para ver juntos', juntos)] : []),
+      fileira('Bem avaliados', { tipo: 'movie', ordem: 'nota', ...so }),
+      ...(streamingDoInicio ? [] : streamingsDaCasa().map(([id, nome]) => fileira(nome, { tipo: 'movie', streaming: id }))),
+      ...Object.entries(generos).map(([id, nome]) => fileira(nome, { tipo: 'movie', generos: id, ...so })));
+  }
+  await preencher();
 }
 
 /* ---------- Buscar ---------- */
@@ -69,7 +135,6 @@ export async function telaInicio(area) {
 const PADRAO = { tipo: 'movie', streaming: '', generos: [], tema: '', idade: '', pais: '', de: '', ate: '', duracao: '', nota: '', ordem: 'populares' };
 let filtro = structuredClone(PADRAO);
 let texto = '';
-let explorando = false; // com algum filtro, ou depois de "Ver tudo"
 let pagina = 0;
 let vez = 0; // descarta respostas de uma busca que já mudou
 const vistos = new Set();
@@ -198,10 +263,9 @@ function abrirFiltros() {
   janela.addEventListener('close', () => aplicar());
 }
 
+let carregou = false;
 function aplicar() {
-  explorando = true;
-  $('temas').hidden = true;
-  $('resultados').hidden = false;
+  carregou = true;
   desenharFichas();
   carregar(true);
 }
@@ -210,7 +274,7 @@ function desenharFichas() {
   const lista = ativos();
   $('ativos').replaceChildren(
     botao(lista.length ? `Filtros (${lista.length})` : 'Filtros', abrirFiltros, { simbolo: 'filtro' }),
-    ...[['movie', 'Filmes'], ['tv', 'Séries']].map(([id, nome]) => ficha(nome, filtro.tipo === id && explorando, () => {
+    ...[['movie', 'Filmes'], ['tv', 'Séries']].map(([id, nome]) => ficha(nome, filtro.tipo === id, () => {
       if (filtro.tipo !== id) filtro = { ...filtro, tipo: id, generos: [], duracao: '' };
       aplicar();
     })),
@@ -221,34 +285,21 @@ function desenharFichas() {
     ...(lista.length > 1 ? [botao('Limpar tudo', () => { filtro = { ...structuredClone(PADRAO), tipo: filtro.tipo }; aplicar(); })] : []));
 }
 
-/** Antes de buscar: temas em blocos, cada um com a imagem de um filme. */
-const BLOCOS = [['natal', 'Natal', 'grande'], ['herois', 'Super-heróis', 'alto'], ['fatos', 'Fatos reais', ''], ['espaco', 'Espaço', ''], ['tempo', 'Viagem no tempo', 'largo'],
-  ['zumbis', 'Zumbis', ''], ['vampiros', 'Vampiros', ''], ['assalto', 'Assalto', 'largo']];
-let blocosProntos = null;
-function mostrarTemas() {
-  blocosProntos ??= BLOCOS.map(([tema, nome, tamanho], n) => {
-    const b = botao('', () => { filtro = { ...structuredClone(PADRAO), tema }; opcoesDe('movie').then(aplicar, aplicar); }, { classe: `bloco ${tamanho}` });
-    b.append(criar('span', { classe: 'sobre-bloco' }, criar('b', { texto: nome })));
-    populares({ tipo: 'movie', tema }).then((itens) => {
-      const comFundo = itens.filter((i) => i.fundo);
-      const item = comFundo[n % 3] ?? comFundo[0]; // temas vizinhos dividem os mesmos filmes
-      if (!item) return;
-      const img = criar('img', { alt: '', decoding: 'async' });
-      img.src = `https://image.tmdb.org/t/p/w780${item.fundo}`;
-      b.prepend(criar('span', { classe: 'colagem' }, img));
-    }, () => {});
-    return b;
+/** Da seta de uma fileira para a busca, com os mesmos filtros. */
+function verTudo({ generos, ...filtros }) {
+  $('texto').value = '';
+  texto = '';
+  filtro = { ...structuredClone(PADRAO), ...filtros, generos: generos ? [Number(generos)] : [] };
+  opcoesDe(filtro.tipo).catch(() => {}).then(() => {
+    aplicar();
+    location.hash = '#/buscar';
   });
-  $('temas').replaceChildren(...blocosProntos);
 }
 
 export function telaBuscar() {
-  const inicial = !texto && !explorando;
-  $('temas').hidden = !inicial;
-  $('resultados').hidden = inicial;
   $('ativos').hidden = Boolean(texto);
-  if (inicial) mostrarTemas();
   desenharFichas();
+  if (!carregou) aplicar(); // na primeira vez, o que está em alta
 }
 
 export function prepararBusca() {
@@ -259,8 +310,7 @@ export function prepararBusca() {
     if (novo === texto) return;
     texto = novo;
     telaBuscar();
-    if (texto || explorando) carregar(true);
-    else vez += 1;
+    carregar(true);
   };
   $('busca').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -173,11 +173,20 @@ export function criarPessoas({
       [itens[de], itens[para]] = [itens[para], itens[de]];
     }),
 
+    /** Onde o vídeo parou, em segundos. */
+    anotarProgresso: (perfil, { tipo, id }, { tempo, duracao }) => mudar((dados) => {
+      const item = dados.historico[perfil]?.find((h) => h.tipo === tipo && h.id === id);
+      if (item) item.progresso = { tempo, duracao };
+    }),
+
     /** O que o perfil abriu por último, para continuar e para recomendar. */
     anotarAberto: (perfil, titulo) => mudar((dados) => {
       if (!dados.perfis.some((p) => p.id === perfil)) return;
-      const antes = (dados.historico[perfil] ?? []).filter((h) => h.tipo !== titulo.tipo || h.id !== titulo.id);
-      dados.historico[perfil] = [{ ...titulo, em: agora() }, ...antes].slice(0, MAX_HISTORICO);
+      const historico = dados.historico[perfil] ?? [];
+      const mesmo = historico.find((h) => h.tipo === titulo.tipo && h.id === titulo.id);
+      const continua = mesmo?.temporada === titulo.temporada && mesmo?.episodio === titulo.episodio;
+      const antes = historico.filter((h) => h !== mesmo);
+      dados.historico[perfil] = [{ ...titulo, ...(continua && mesmo?.progresso && { progresso: mesmo.progresso }), em: agora() }, ...antes].slice(0, MAX_HISTORICO);
     }),
   };
 }

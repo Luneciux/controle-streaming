@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import { criarCatalogo } from './catalogo.js';
 import { criarPessoas } from './pessoas.js';
+import { criarPonte, ORIGEM_EXTENSAO } from './ponte.js';
 import { criarServidor } from './servidor.js';
 
 const CHAVE = 'b'.repeat(32);
@@ -12,6 +14,7 @@ const FOTO = '/abc.jpg';
 let base;
 let arquivo;
 let servidor;
+let ponte;
 let pedidos;
 let relogio = 0;
 
@@ -43,8 +46,10 @@ beforeEach(async () => {
   arquivo = path.join(await mkdtemp(path.join(base, 't-')), 'pessoas.json');
   servidor?.close();
   const pessoas = criarPessoas({ arquivo, agora: () => (relogio += 1000) });
+  const controle = { executar: async () => {} };
+  ponte = criarPonte({ controle, arquivo: path.join(path.dirname(arquivo), 'opcoes.json') });
   servidor = criarServidor({
-    chave: CHAVE, abrir: async () => {}, controle: { executar: async () => {} },
+    ponte, chave: CHAVE, abrir: async () => {}, controle,
     pessoas, catalogo: criarCatalogo({ assinados: pessoas.assinados, buscar, chaves: async () => ({ TMDB_TOKEN: 'x' }) }),
   });
   await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
@@ -166,4 +171,30 @@ test('streamings da casa: sem o que não assina, e recusa valor inválido', asyn
   assert.deepEqual([dados.reproduzir, dados.outros], [[], [{ nome: 'Netflix', oferta: 'subscription' }]]);
   for (const ruim of [[], ['outro'], ['hbo', 'constructor'], 'hbo']) assert.equal((await api('api/streamings', { streamings: ruim })).status, 400);
   assert.deepEqual((await api('api/pessoas')).dados.streamings, ['hbo']);
+});
+
+test('continuar assistindo: guarda onde o vídeo aberto pelo app parou', async () => {
+  const eu = await perfil('Eu');
+  const estado = (corpo) => new Promise((ok, erro) => {
+    const req = http.request({
+      host: '127.0.0.1', port: servidor.address().port, path: '/extensao/estado', method: 'POST', agent: false,
+      headers: { Host: 'localhost:8765', Origin: ORIGEM_EXTENSAO, 'X-Chave-Extensao': ponte.chave },
+    }, (res) => { res.resume(); res.on('end', () => ok(res.statusCode)); });
+    req.on('error', erro);
+    req.end(JSON.stringify({ servico: 'netflix', tocando: true, tempo: 600, duracao: 3000, idade: 0, ...corpo }));
+  });
+  const parou = async () => (await api(`api/inicio?perfil=${eu}`)).dados.continuar.map((i) => i.progresso);
+  await api('api/buscar', { tipo: 'movie', id: 1, service: 'netflix', perfil: eu });
+
+  assert.equal(await estado({ servico: 'hbo' }), 200); // outro streaming
+  await estado({ duracao: 30 }); // anúncio
+  await estado({ idade: 900_000 }); // aba que já estava aberta
+  assert.deepEqual(await parou(), [undefined]);
+  await estado({});
+  assert.deepEqual(await parou(), [{ tempo: 600, duracao: 3000 }]);
+  await estado({ tocando: false, tempo: 50, duracao: 2500 }); // o streaming passou para outro vídeo
+  await estado({ tempo: 610 }); // muito perto da última vez
+  assert.deepEqual(await parou(), [{ tempo: 600, duracao: 3000 }]);
+  await estado({ tocando: false, tempo: 2900 }); // nos créditos, sai da fileira
+  assert.deepEqual(await parou(), []);
 });

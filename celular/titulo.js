@@ -1,14 +1,16 @@
-import { botao as fazerBotao, criar, criarPoster, enviar, icone, noStreaming, pedir, recado } from './base.js';
-import { cartao, salvarEmLista } from './listas.js';
-import { casa } from './perfis.js';
+import { botao as fazerBotao, criar, criarAvatar, criarPoster, criarQuadro, enderecoDaImagem, enviar, icone, noStreaming, pedir, recado } from './base.js';
+import { cartao, salvarEmLista, situacaoNasListas } from './listas.js';
+import { carregarPessoas, casa } from './perfis.js';
 import { assistir } from './player.js';
 
 const OFERTAS = { subscription: 'assinatura', free: 'grátis', addon: 'canal adicional', rent: 'aluguel', buy: 'compra' };
 
 /** estado.salvo diz se os links já foram consultados. O primeiro Reproduzir de um título gasta 1 consulta. */
-function botaoReproduzir({ id, nome, achado }, pedido, descricao, estado, titulo) {
-  const botao = criar('button', { classe: 'principal' }, icone('play'), criar('span', { texto: `Reproduzir ${noStreaming(nome)}` }));
-  botao.setAttribute('aria-label', `${botao.textContent}: ${descricao}`);
+function botaoReproduzir({ id, nome, achado }, pedido, descricao, estado, titulo, curto) {
+  const texto = `Assistir ${noStreaming(nome)}`;
+  const botao = curto === 'icone' ? criar('button', { classe: 'redondo' }, icone('play'))
+    : criar('button', { classe: curto ? '' : 'principal cheio' }, icone('play'), criar('span', { texto: curto ? nome : texto }));
+  botao.setAttribute('aria-label', `${texto}: ${descricao}`);
   botao.addEventListener('click', async () => {
     if (estado.ocupado) return;
     estado.ocupado = true;
@@ -121,7 +123,7 @@ async function mostrarOnde(area, titulo, atual, estado) {
       recado('Procurando o link…', false, true);
       try {
         await enviar('atualizar', { tipo: titulo.tipo, id: titulo.id });
-        recado('Link atualizado. Toque em Reproduzir de novo.');
+        recado('Link atualizado. Toque em Assistir de novo.');
       } catch (erro) {
         recado(erro.message, true);
       }
@@ -134,15 +136,23 @@ async function mostrarOnde(area, titulo, atual, estado) {
 }
 
 function mostrarTemporadas(area, titulo, atual, estado) {
-  const lista = criar('div');
-  const escolha = criar('select', {}, ...titulo.temporadas.map((t) => criar('option', { value: t.numero, texto: t.nome })));
-  escolha.setAttribute('aria-label', 'Temporada');
-  const primeira = titulo.temporadas.find((t) => t.numero === 1) ?? titulo.temporadas[0];
-  escolha.value = primeira.numero;
+  const lista = criar('div', { classe: 'episodios' });
+  let temporadaAtual = (titulo.temporadas.find((t) => t.numero === 1) ?? titulo.temporadas[0]).numero;
+  const escolha = criar('div', { classe: 'pilulas', role: 'group', rotulo: 'Temporada' }, ...titulo.temporadas.map((t) => {
+    const b = fazerBotao(t.numero === 0 ? 'Especiais' : `Temporada ${t.numero}`, () => {
+      temporadaAtual = t.numero;
+      marcar();
+      carregar();
+    });
+    b.dataset.numero = t.numero;
+    return b;
+  }));
+  const marcar = () => { for (const b of escolha.children) b.setAttribute('aria-pressed', String(Number(b.dataset.numero) === temporadaAtual)); };
+  marcar();
 
   async function carregar(semAviso) {
-    const temporada = Number(escolha.value);
-    const vale = () => atual() && Number(escolha.value) === temporada;
+    const temporada = temporadaAtual;
+    const vale = () => atual() && temporadaAtual === temporada;
     if (!semAviso) lista.replaceChildren(criar('p', { texto: 'Carregando episódios…' }));
     try {
       const episodios = await pedir(`temporada/${titulo.id}/${temporada}`);
@@ -152,8 +162,10 @@ function mostrarTemporadas(area, titulo, atual, estado) {
         const nome = `${e.numero}. ${e.nome}`;
         const reproduzir = e.reproduzir ?? titulo.reproduzir;
         const pedido = { tipo: 'tv', id: titulo.id, temporada, episodio: e.numero };
-        const el = criar('div', { classe: 'episodio' }, criar('p', { texto: nome }),
-          criar('div', { classe: 'reproduzir' }, ...reproduzir.map((s) => botaoReproduzir(s, pedido, nome, estado, titulo))));
+        const botoes = reproduzir.map((s) => botaoReproduzir(s, pedido, nome, estado, titulo, reproduzir.length > 1 ? 'nome' : 'icone'));
+        const el = criar('div', { classe: 'episodio' }, criarQuadro(e.imagem),
+          criar('div', {}, criar('b', { texto: nome }), e.duracao && criar('small', { texto: `${e.duracao} min` })),
+          criar('div', { classe: botoes.length > 1 ? 'varios' : '' }, ...botoes));
         const semLink = reproduzir.filter((s) => s.proprio === false).map((s) => s.nome);
         if (semLink.length) el.append(criar('small', { texto: `Sem link direto do episódio (${semLink.join(', ')}): o botão abre a página da série.` }));
         return el;
@@ -163,7 +175,6 @@ function mostrarTemporadas(area, titulo, atual, estado) {
     }
   }
 
-  escolha.addEventListener('change', () => carregar());
   area.replaceChildren(criar('h2', { texto: 'Episódios' }), escolha, lista);
   carregar();
   return () => carregar(true);
@@ -178,47 +189,82 @@ function duracao(minutos) {
   return [h && `${h} h`, minutos % 60 && `${minutos % 60} min`].filter(Boolean).join(' ');
 }
 
-/** Gênero, nota, ano, duração e idade em uma linha. */
+/** Ano, duração, idade, nota e gêneros em uma linha. */
 export function linhaDeDados(titulo) {
   return criar('p', { classe: 'dados' }, ...[
-    titulo.classificacao && criar('span', { classe: `idade i${titulo.classificacao}`, texto: titulo.classificacao, rotulo: titulo.classificacao === 'L' ? 'Livre' : `${titulo.classificacao} anos` }),
-    titulo.nota && criar('span', { classe: 'nota' }, icone('estrela'), titulo.nota.toLocaleString('pt-BR', { minimumFractionDigits: 1 })),
+    titulo.classificacao && criar('span', { classe: 'idade', texto: titulo.classificacao, rotulo: titulo.classificacao === 'L' ? 'Livre' : `${titulo.classificacao} anos` }),
     titulo.ano && criar('span', { texto: titulo.ano }),
     titulo.duracao && criar('span', { texto: duracao(titulo.duracao) }),
-    titulo.generos?.length && criar('span', { texto: titulo.generos.slice(0, 3).join(', ') }),
+    titulo.nota && criar('span', { classe: 'nota' }, icone('estrela'), titulo.nota.toLocaleString('pt-BR', { minimumFractionDigits: 1 })),
+    titulo.generos?.length && criar('span', { texto: titulo.generos.slice(0, 2).join(', ') }),
   ].filter(Boolean));
 }
 
-export function imagemDeFundo(titulo) {
+function imagemDeFundo(titulo) {
   if (!titulo.fundo) return criar('div', { classe: 'fundo' });
   const img = criar('img', { alt: '', decoding: 'async' });
-  img.src = `https://image.tmdb.org/t/p/${innerWidth > 780 ? 'w1280' : 'w780'}${titulo.fundo}`;
+  img.src = enderecoDaImagem(titulo.fundo, innerWidth > 780 ? 1280 : 780);
   return criar('div', { classe: 'fundo' }, img);
 }
+
+/** Ícones de lista e de já visto. "Já vimos" vale para as listas em que o título está. */
+function acoesDoTitulo(titulo) {
+  const area = criar('div', { classe: 'icones' });
+  function desenhar() {
+    const { salvo, visto, itens } = situacaoNasListas(titulo);
+    const lista = fazerBotao(salvo ? 'Na lista' : 'Minha lista', () => salvarEmLista(titulo, desenhar), { simbolo: salvo ? 'listas' : 'mais' });
+    lista.setAttribute('aria-pressed', String(salvo));
+    const marcar = fazerBotao('Já vimos', async () => {
+      try {
+        await Promise.all(itens.map((i) => enviar('lista/item', { lista: i.lista, tipo: titulo.tipo, id: titulo.id, visto: !visto })));
+        await carregarPessoas();
+        desenhar();
+      } catch (erro) {
+        recado(erro.message, true);
+      }
+    }, { simbolo: 'certo' });
+    marcar.setAttribute('aria-pressed', String(visto));
+    area.replaceChildren(lista, ...(salvo ? [marcar] : []));
+  }
+  desenhar();
+  return area;
+}
+
+function criarSinopse(texto) {
+  const p = criar('p', { classe: 'sinopse', texto: texto || 'Sem sinopse em português.' });
+  if (texto.length < 170) return p;
+  p.classList.add('curta');
+  const mais = fazerBotao('Ler mais', () => {
+    p.classList.remove('curta');
+    mais.remove();
+  }, { classe: 'texto' });
+  return criar('div', {}, p, mais);
+}
+
+const secao = (nome, ...filhos) => criar('section', {}, criar('h2', { texto: nome }), ...filhos);
 
 export async function abrirTitulo(area, tipo, id) {
   const vez = ++vezTitulo;
   const atual = () => vez === vezTitulo;
-  area.replaceChildren(criar('div', { classe: 'fundo' }), criar('p', { texto: 'Carregando…' }));
+  const voltar = fazerBotao('', () => { if (history.length > 1) history.back(); else location.hash = '#/'; }, { simbolo: 'voltar', classe: 'redondo voltar-titulo', rotulo: 'Voltar' });
+  area.replaceChildren(criar('div', { classe: 'fundo' }), voltar);
   try {
-    const titulo = await pedir(`titulo/${tipo}/${id}`);
+    const [titulo] = await Promise.all([pedir(`titulo/${tipo}/${id}`), carregarPessoas().catch(() => {})]);
     if (!atual()) return;
-    const onde = criar('div');
+    const onde = criar('div', { classe: 'onde' });
     const episodios = criar('div');
     const parecidos = criar('div');
-    const sinopse = criar('p', { classe: 'sinopse', texto: titulo.sinopse || 'Sem sinopse em português.' });
-    sinopse.addEventListener('click', () => sinopse.classList.toggle('inteira'));
     area.replaceChildren(
-      imagemDeFundo(titulo),
+      imagemDeFundo(titulo), voltar,
       criar('div', { classe: 'ficha' }, criarPoster(titulo, 342),
-        criar('div', {}, criar('h1', { texto: titulo.titulo }), linhaDeDados(titulo),
-          sinopse, onde,
-          fazerBotao('Adicionar à lista', () => salvarEmLista(titulo), { simbolo: 'mais', classe: 'cheio' }))),
-      episodios, parecidos,
+        criar('div', {}, criar('h1', { texto: titulo.titulo }), linhaDeDados(titulo), onde, acoesDoTitulo(titulo), criarSinopse(titulo.sinopse))),
+      episodios,
+      titulo.elenco.length ? secao('Elenco', criar('div', { classe: 'fila elenco' }, ...titulo.elenco.map((p) => criar('div', {},
+        criarAvatar({ nome: p.nome, avatar: p.foto }), criar('b', { texto: p.nome }), criar('small', { texto: p.personagem }))))) : '',
+      parecidos,
     );
     pedir(`parecidos/${tipo}/${id}`).then((itens) => {
-      if (!atual() || !itens.length) return;
-      parecidos.replaceChildren(criar('h2', { texto: 'Parecidos, nos seus streamings' }), criar('div', { classe: 'fila' }, ...itens.map((i) => cartao(i))));
+      if (atual() && itens.length) parecidos.replaceChildren(secao('Parecidos', criar('div', { classe: 'fila' }, ...itens.map((i) => cartao(i)))));
     }, () => {});
     const estado = { salvo: false, ocupado: false, recarregar: () => {} };
     let recarregarEpisodios = () => {};

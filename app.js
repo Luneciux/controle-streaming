@@ -1,11 +1,11 @@
 import { $, pedir, recado } from './celular/base.js';
 import { prepararBusca, telaBuscar, telaInicio } from './celular/catalogo.js';
-import { telaLista, telaListas } from './celular/listas.js';
+import { telaListas } from './celular/listas.js';
 import { carregarPessoas, casa, telaPerfis } from './celular/perfis.js';
 import { aberto, acompanhar, pegarRecado } from './celular/player.js';
 import { abrirTitulo, sairDoTitulo } from './celular/titulo.js';
 
-const TELAS = ['inicio', 'buscar', 'listas', 'lista', 'perfil', 'titulo', 'player', 'sobre'];
+const TELAS = ['inicio', 'buscar', 'listas', 'perfil', 'titulo', 'player', 'sobre'];
 const rolagens = {};
 let telaAtual = null;
 let telasVistas = 0;
@@ -23,7 +23,8 @@ async function mostrarUso() {
 
 /** Cada tela é um #, então o botão voltar do celular funciona. */
 async function navegar() {
-  const [, nome = '', id = ''] = location.hash.split('/');
+  const [, endereco = '', id = ''] = location.hash.split('/');
+  const nome = endereco === 'lista' ? 'listas' : endereco;
   const ehTitulo = /^(movie|tv)$/.test(nome) && /^\d{1,8}$/.test(id);
   const tela = ehTitulo ? 'titulo' : TELAS.includes(nome) && nome !== 'titulo' ? nome : 'inicio';
   if (telaAtual) rolagens[telaAtual] = scrollY;
@@ -32,10 +33,11 @@ async function navegar() {
   sairDoTitulo();
   for (const t of TELAS) $(t).hidden = t !== tela;
   for (const link of document.querySelectorAll('nav a')) {
-    if (link.dataset.tela === (tela === 'lista' ? 'listas' : tela)) link.setAttribute('aria-current', 'page');
+    if (link.dataset.tela === tela) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   $('faixa').hidden = !aberto || tela === 'player';
+  document.body.classList.toggle('no-player', tela === 'player');
   document.body.classList.toggle('com-faixa', !$('faixa').hidden);
   recado(pegarRecado());
   // Telas que guardam o que já mostravam voltam para o mesmo ponto.
@@ -44,8 +46,7 @@ async function navegar() {
   try {
     if (tela === 'titulo') await abrirTitulo($('titulo'), nome, id);
     if (tela === 'buscar') telaBuscar();
-    if (tela === 'listas') await telaListas($('listas'));
-    if (tela === 'lista') await telaLista($('lista'), id);
+    if (tela === 'listas') await telaListas($('listas'), id);
     if (tela === 'perfil') {
       await telaPerfis($('perfis'));
       mostrarUso();

@@ -1,4 +1,4 @@
-import { $, STREAMINGS, criar, criarPoster, enviar, icone, noStreaming, pedir, recado } from './base.js';
+import { $, STREAMINGS, criar, criarPoster, enderecoDaImagem, enviar, icone, noStreaming, pedir, recado } from './base.js';
 import { casa } from './perfis.js';
 
 /* ---------- Controle do vídeo ---------- */
@@ -92,13 +92,22 @@ function detalheAberto() {
 
 export function desenharPlayer() {
   $('proximo').hidden = !aberto?.nomeEpisodio;
+  $('ver-titulo').hidden = !aberto;
+  $('capa').replaceChildren();
   if (!aberto) {
     $('assistindo').replaceChildren(criar('h1', { texto: 'Controle do vídeo' }),
       criar('p', { texto: 'Nada aberto pelo app. Os botões valem para o vídeo que estiver na frente no Chrome do notebook.' }));
     $('faixa').firstElementChild.replaceChildren();
     return;
   }
-  const partes = [criarPoster(aberto, 500), criar('h1', { texto: aberto.titulo })];
+  $('ver-titulo').href = `#/${aberto.tipo}/${aberto.id}`;
+  $('ver-titulo').lastElementChild.textContent = aberto.tipo === 'tv' ? 'Episódios' : 'Ver título';
+  if (aberto.poster) {
+    const img = criar('img', { alt: '', decoding: 'async' });
+    img.src = enderecoDaImagem(aberto.poster, 780);
+    $('capa').append(img);
+  }
+  const partes = [criar('h1', { texto: aberto.titulo })];
   partes.push(criar('p', { texto: [aberto.nomeEpisodio && detalheAberto(), STREAMINGS[aberto.servico]].filter(Boolean).join(' · ') }));
   $('assistindo').replaceChildren(...partes);
   $('faixa').firstElementChild.replaceChildren(criarPoster(aberto, 92),
@@ -159,10 +168,12 @@ function desenharEstado(estado) {
     el.setAttribute('aria-label', rotulo);
   }
   $('andamento').hidden = !estado;
+  $('faixa-barra').hidden = !estado?.duracao;
+  $('faixa-barra').value = estado?.duracao ? Math.min(estado.tempo / estado.duracao, 1) : 0;
   if (!estado) return;
   $('barra').hidden = !estado.duracao;
   $('barra').value = estado.duracao ? Math.min(estado.tempo / estado.duracao, 1) : 0;
-  $('tempo').textContent = formatarTempo(estado.tempo) + (estado.duracao ? ` de ${formatarTempo(estado.duracao)}` : '');
+  $('tempo').replaceChildren(criar('span', { texto: formatarTempo(estado.tempo) }), ...(estado.duracao ? [criar('span', { texto: formatarTempo(estado.duracao) })] : []));
 }
 
 const SITUACOES = {

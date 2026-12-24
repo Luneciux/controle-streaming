@@ -15,13 +15,17 @@ import { criarPonte, ORIGEM_EXTENSAO } from './ponte.js';
 
 const PORTA = 8765;
 const LIMITE_CORPO = 8 * 1024;
+const VIDEO_CURTO = 5 * 60; // trailer ou anúncio, e não o título
+const VISTO = 0.95; // daqui em diante, são os créditos
+const RITMO_PROGRESSO = 20_000;
 const LIMITE_FOTO = 220 * 1024; // a foto vai em base64
 const ARQUIVO_CHAVE = new URL('./chave.txt', import.meta.url);
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org; connect-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
 const ARQUIVOS = {
   '/': ['celular.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   ...Object.fromEntries(['base', 'player', 'perfis', 'listas', 'titulo', 'catalogo'].map((m) => [`/celular/${m}.js`, [`celular/${m}.js`, 'text/javascript']])),
+  '/fontes/texto.woff2': ['fontes/texto.woff2', 'font/woff2'],
   '/estilo.css': ['estilo.css', 'text/css'],
   '/teste': ['teste.html', 'text/html'],
 };
@@ -238,7 +242,8 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
       meus.length ? catalogo.recomendar(meus, evitar) : [],
       juntos.length ? catalogo.recomendar(juntos, todos) : [],
     ]);
-    return { continuar: (historicos.get(perfil) ?? []).slice(0, 10), praVoce, juntos: paraJuntos.map(({ porque, ...item }) => item) };
+    const parados = (historicos.get(perfil) ?? []).filter(({ progresso: p }) => !p || p.tempo / p.duracao < VISTO);
+    return { continuar: parados.slice(0, 10), praVoce, juntos: paraJuntos.map(({ porque, ...item }) => item) };
   }
 
   async function consultarCatalogo(caminho, busca) {
@@ -258,6 +263,7 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
         temas: Object.entries(TEMAS).map(([id, [nome]]) => ({ id, nome })),
       };
     }
+    if (caminho === 'logos') return catalogo.logos();
     if (caminho === 'inicio') return telaInicial(busca.get('perfil') ?? '');
     if (caminho === 'streamings') {
       const alvos = (busca.get('titulos') ?? '').split(',').slice(0, 40).map((t) => {
@@ -302,6 +308,8 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
       return episodios.map((e) => ({
         numero: e.numero,
         nome: e.nome,
+        imagem: e.imagem,
+        duracao: e.duracao,
         // null = ainda não consultado: o celular usa os streamings do catálogo
         reproduzir: salvo
           ? Object.entries({ ...Object.fromEntries(Object.keys(porBusca).map((s) => [s, { proprio: false }])), ...linksPara(salvo.dados, { temporada, ...e }) })
@@ -313,8 +321,24 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
     return null;
   }
 
+  let assistindo = null; // o que o app abriu por último, para guardar onde parou
+
+  /**
+   * Só vale o vídeo da página que o app abriu. Com outra duração, já é outro episódio ou um anúncio.
+   */
+  async function anotarProgresso({ servico, tocando, tempo, duracao, idade }) {
+    if (assistindo?.servico !== servico || !(duracao > VIDEO_CURTO) || !(idade <= Date.now() - assistindo.quando + 500)) return;
+    assistindo.duracao ??= duracao;
+    if (Math.abs(assistindo.duracao - duracao) > 2) return;
+    if (assistindo.tocando === tocando && Date.now() - assistindo.anotado < RITMO_PROGRESSO) return;
+    Object.assign(assistindo, { tocando, anotado: Date.now() });
+    await pessoas.anotarProgresso(assistindo.perfil, assistindo, { tempo: Math.round(tempo), duracao: Math.round(duracao) })
+      .catch((erro) => console.error('Não anotei onde parou:', erro.message));
+  }
+
   /** Não pode atrapalhar o vídeo que já abriu. */
-  async function anotarAberto({ perfil, tipo, id, service, temporada, episodio }) {
+  async function anotarAberto({ perfil, tipo, id, service, temporada, episodio }, quando) {
+    assistindo = null;
     if (typeof perfil !== 'string') return; // aparelho sem perfil escolhido
     try {
       const { titulo, poster, fundo } = await catalogo.titulo({ tipo, id: Number(id) });
@@ -322,6 +346,7 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
         tipo, id: Number(id), titulo, poster, fundo, servico: service,
         ...(episodio !== undefined && { temporada: Number(temporada), episodio: Number(episodio) }),
       });
+      assistindo = { perfil, tipo, id: Number(id), servico: service, quando, anotado: 0 };
     } catch (erro) {
       console.error('Não anotei no histórico:', erro.message);
     }
@@ -351,7 +376,12 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
       if (req.method !== 'POST') throw new ErroHttp(405, 'Método não permitido.');
       if (caminho === '/extensao/parear') return enviarJson(200, ponte.parear((await lerJson(req)).versao));
       if (!chaveConfere(req.headers['x-chave-extensao'] ?? '', ponte.chave)) throw new ErroHttp(403, 'Acesso negado.');
-      if (caminho === '/extensao/estado') return enviarJson(200, await ponte.receber(await lerJson(req)));
+      if (caminho === '/extensao/estado') {
+        const estado = await lerJson(req);
+        const resposta = await ponte.receber(estado);
+        await anotarProgresso(estado);
+        return enviarJson(200, resposta);
+      }
       if (caminho === '/extensao/play') return enviarJson(200, await ponte.darPlay(await lerJson(req)));
       if (caminho === '/extensao/busca') return enviarJson(200, await ponte.receberBusca(await lerJson(req)));
       throw new ErroHttp(404, 'Não encontrado.');
@@ -435,16 +465,18 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
       if (service !== 'crunchyroll') { // a extensão não roda na Crunchyroll
         ponte.procurar({ tipo, id: Number(id), servico: service, nomes: [titulo, original].filter(Boolean), ano: ano && Number(ano), digitar: !comTitulo });
       }
+      const quando = Date.now();
       await abrir(link).catch((erro) => {
         console.error('Falha ao abrir o navegador:', erro.message);
         throw new ErroHttp(500, 'Não consegui abrir o navegador do notebook.');
       });
-      await anotarAberto({ tipo, id, service, perfil });
+      await anotarAberto({ tipo, id, service, perfil }, quando);
       return enviarJson(200, { ok: true, comTitulo, extensao: service !== 'crunchyroll' && ponte.estaConectada() });
     }
     if (rota === 'POST /api/open') {
       const pedido = await lerJson(req);
       const { link, proprio, play } = await escolherLink(pedido);
+      const quando = Date.now();
       if (pedido.trocar === true) {
         // Próximo episódio: fecha a aba do anterior, para os dois não tocarem juntos. Na dúvida, ela fica.
         await controle.executar('closetab').then(() => new Promise((ok) => setTimeout(ok, 300)), () => {});
@@ -457,7 +489,7 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
         console.error('Falha ao abrir o navegador:', erro.message);
         throw new ErroHttp(500, 'Não consegui abrir o navegador do notebook.');
       }
-      if (pedido.tipo !== undefined && typeof pedido.perfil === 'string') await anotarAberto(pedido);
+      if (pedido.tipo !== undefined && typeof pedido.perfil === 'string') await anotarAberto(pedido, quando);
       return enviarJson(200, { ok: true, proprio });
     }
     if (req.method === 'GET' && partes[2].startsWith('/api/')) {

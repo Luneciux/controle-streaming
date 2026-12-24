@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0a0e1b">
+<meta name="theme-color" content="#0c0b0a">
 <title>Controle Streaming</title>
 <link rel="stylesheet" href="estilo.css">
 <script type="module" src="app.js"></script>
@@ -23,6 +23,11 @@
   <symbol id="i-filtro" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
   <symbol id="i-sobe" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
   <symbol id="i-desce" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M14.500 5.500 8 12l6.500 6.500"/></symbol>
+  <symbol id="i-direita" viewBox="0 0 24 24"><path d="m9.500 5.500 6.500 6.500-6.500 6.500"/></symbol>
+  <symbol id="i-opcoes" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="i-proximo" viewBox="0 0 24 24"><path d="M6 5.500v13l9.500-6.500zM18.500 5.500v13"/></symbol>
+  <symbol id="i-episodios" viewBox="0 0 24 24"><path d="M4 7h16v11H4zM7 4h10"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path class="cheio" d="M8 5v14l11-7z"/></symbol>
   <symbol id="i-pausa" viewBox="0 0 24 24"><path class="cheio" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></symbol>
   <symbol id="i-playpausa" viewBox="0 0 24 24"><path class="cheio" d="M4 5v14l9-7zM15 5h2v14h-2zM19 5h2v14h-2z"/></symbol>
@@ -45,8 +50,7 @@
         placeholder="Filme ou série" aria-label="Buscar filme ou série">
     </form>
     <div id="ativos" class="fichas"></div>
-    <div id="temas" class="bento"></div>
-    <div id="resultados" hidden>
+    <div id="resultados">
       <p id="aviso" role="status"></p>
       <div id="grade" class="grade"></div>
       <button id="mais" type="button" class="cheio" hidden>Carregar mais</button>
@@ -54,7 +58,6 @@
   </section>
 
   <section id="listas" hidden></section>
-  <section id="lista" hidden></section>
 
   <section id="perfil" hidden>
     <div id="perfis"></div>
@@ -69,30 +72,40 @@
   <section id="titulo" hidden></section>
 
   <section id="player" hidden>
+    <div id="capa"></div>
     <button id="minimizar" type="button" class="redondo" aria-label="Minimizar"><svg class="icone" aria-hidden="true"><use href="#i-desce"/></svg></button>
-    <div id="assistindo"></div>
-    <div id="aviso-busca" hidden>
-      <p id="busca-texto" role="status"></p>
-      <p id="busca-passo" class="passo"></p>
-      <button type="button" id="nao-era">Não era este título</button>
+    <div class="base">
+      <div id="assistindo"></div>
+      <div id="aviso-busca" hidden>
+        <p id="busca-texto" role="status"></p>
+        <p id="busca-passo" class="passo"></p>
+        <button type="button" id="nao-era">Não era este título</button>
+      </div>
+      <div id="andamento" hidden>
+        <progress id="barra" max="1" value="0" aria-label="Andamento do vídeo"></progress>
+        <p id="tempo"></p>
+      </div>
+      <div id="controle" role="group" aria-label="Controle do vídeo no notebook">
+        <div>
+          <button type="button" data-acao="back" aria-label="Voltar 10 segundos"><svg class="icone" aria-hidden="true"><use href="#i-volta10"/></svg><small>10</small></button>
+          <button type="button" data-acao="playpause" class="principal" aria-label="Play ou pausa"></button>
+          <button type="button" data-acao="forward" aria-label="Avançar 10 segundos"><svg class="icone" aria-hidden="true"><use href="#i-vai10"/></svg><small>10</small></button>
+        </div>
+        <div>
+          <button type="button" data-acao="voldown" data-repete aria-label="Diminuir volume do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-volmenos"/></svg></button>
+          <button type="button" data-acao="mute" aria-label="Ligar ou desligar o som do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-mudo"/></svg></button>
+          <button type="button" data-acao="volup" data-repete aria-label="Aumentar volume do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-volmais"/></svg></button>
+          <button type="button" data-acao="fullscreen" aria-label="Entrar ou sair da tela cheia"><svg class="icone" aria-hidden="true"><use href="#i-tela"/></svg></button>
+        </div>
+      </div>
+      <div class="extras">
+        <button id="proximo" type="button" aria-label="Próximo episódio" hidden><svg class="icone" aria-hidden="true"><use href="#i-proximo"/></svg><span>Próximo</span></button>
+        <a id="ver-titulo" class="botao" hidden><svg class="icone" aria-hidden="true"><use href="#i-episodios"/></svg><span>Episódios</span></a>
+        <button id="fechar" type="button" aria-label="Fechar streaming"><svg class="icone" aria-hidden="true"><use href="#i-fechar"/></svg><span>Fechar</span></button>
+      </div>
+      <label class="chave"><span>Pular aberturas e anúncios puláveis</span><input type="checkbox" id="pular" role="switch" checked></label>
+      <p id="sem-extensao">Isso e o tempo do vídeo dependem da extensão instalada no Chrome do notebook.</p>
     </div>
-    <div id="andamento" hidden>
-      <progress id="barra" max="1" value="0" aria-label="Andamento do vídeo"></progress>
-      <p id="tempo"></p>
-    </div>
-    <div id="controle" role="group" aria-label="Controle do vídeo no notebook">
-      <button type="button" data-acao="back" aria-label="Voltar 10 segundos"><svg class="icone" aria-hidden="true"><use href="#i-volta10"/></svg><small>10</small></button>
-      <button type="button" data-acao="playpause" class="principal" aria-label="Play ou pausa"></button>
-      <button type="button" data-acao="forward" aria-label="Avançar 10 segundos"><svg class="icone" aria-hidden="true"><use href="#i-vai10"/></svg><small>10</small></button>
-      <button type="button" data-acao="voldown" data-repete aria-label="Diminuir volume do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-volmenos"/></svg></button>
-      <button type="button" data-acao="mute" aria-label="Ligar ou desligar o som do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-mudo"/></svg></button>
-      <button type="button" data-acao="volup" data-repete aria-label="Aumentar volume do vídeo"><svg class="icone" aria-hidden="true"><use href="#i-volmais"/></svg></button>
-      <button type="button" data-acao="fullscreen" class="inteira" aria-label="Entrar ou sair da tela cheia"><svg class="icone" aria-hidden="true"><use href="#i-tela"/></svg><span>Tela cheia</span></button>
-    </div>
-    <button id="proximo" type="button" class="cheio" hidden>Próximo episódio</button>
-    <label class="chave"><input type="checkbox" id="pular" checked> Pular aberturas e anúncios puláveis</label>
-    <p id="sem-extensao">Isso e o tempo do vídeo dependem da extensão instalada no Chrome do notebook.</p>
-    <button id="fechar" type="button" class="cheio">Fechar streaming</button>
   </section>
 
   <section id="sobre" hidden>
@@ -109,12 +122,13 @@
   <div id="faixa" hidden>
     <a href="#/player" aria-label="Abrir o controle do vídeo"></a>
     <button type="button" data-acao="playpause" class="redondo" aria-label="Play ou pausa"></button>
+    <progress id="faixa-barra" max="1" value="0" aria-hidden="true" hidden></progress>
   </div>
   <nav aria-label="Telas">
-    <a href="#/" data-tela="inicio"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg><span>Início</span></a>
-    <a href="#/buscar" data-tela="buscar"><svg class="icone" aria-hidden="true"><use href="#i-buscar"/></svg><span>Buscar</span></a>
-    <a href="#/listas" data-tela="listas"><svg class="icone" aria-hidden="true"><use href="#i-listas"/></svg><span>Listas</span></a>
-    <a href="#/perfil" data-tela="perfil"><span id="nav-avatar"><svg class="icone" aria-hidden="true"><use href="#i-perfil"/></svg></span><span>Perfil</span></a>
+    <a href="#/" data-tela="inicio" aria-label="Início"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg></a>
+    <a href="#/buscar" data-tela="buscar" aria-label="Buscar"><svg class="icone" aria-hidden="true"><use href="#i-buscar"/></svg></a>
+    <a href="#/listas" data-tela="listas" aria-label="Biblioteca"><svg class="icone" aria-hidden="true"><use href="#i-listas"/></svg></a>
+    <a href="#/perfil" data-tela="perfil" aria-label="Perfil"><span id="nav-avatar"><svg class="icone" aria-hidden="true"><use href="#i-perfil"/></svg></span></a>
   </nav>
 </div>
 </body>
