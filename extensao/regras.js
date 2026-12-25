@@ -101,9 +101,12 @@ const VERBOS = {
   assistir: ['iniciar', 'inicie', 'assistir', 'assista', 'reproduzir', 'reproduza', 'play', 'watch', 'start'],
 };
 const COMPLEMENTO = /^(\d+|[tse]\d+|\d+(h|m|s|min)|agora|now|o|a|filme|movie|serie|series|assistindo|watching|h|m|s|min|mins|horas?|minutos?|minutes?|hours?|restam?|restantes?|remaining|left|de|e|t|ep|episodio|episode|temporada|season)$/;
+// "Retomar Filme, 1 hora 25 minutos para terminar", o nome que a HBO dá ao botão "Retome".
+const TEMPO_QUE_FALTA = /(\d+ (?:h|m|min|mins|horas?|minutos?|hours?|minutes?)) (?:para (?:terminar|acabar|o fim)|to (?:finish|go)) $/;
 globalThis.ehDeAssistir = (texto, nomes = []) => {
   let limpo = ` ${simplificar(texto)} `;
   for (const nome of nomes.map(simplificar).filter(Boolean)) limpo = limpo.replace(` ${nome} `, ' ');
+  limpo = limpo.replace(TEMPO_QUE_FALTA, '$1 ');
   const [verbo, ...resto] = limpo.trim().split(' ');
   if (!resto.every((p) => COMPLEMENTO.test(p))) return null;
   return Object.keys(VERBOS).find((tipo) => VERBOS[tipo].includes(verbo)) ?? null;

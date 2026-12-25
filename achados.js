@@ -19,8 +19,12 @@ export function montarLink(servico, href, tipo) {
     disney: `https://www.disneyplus.com/browse/entity-${id}`,
   }[servico]);
   // HBO Max e Disney+ abrem a página do filme, e falta apertar o botão de assistir.
-  return { link, alvo: tipo === 'movie' && (servico === 'hbo' || servico === 'disney') ? id : null };
+  return { link, alvo: tipo === 'movie' ? paginaSemPlay(servico, link) : null };
 }
+
+/** O código do filme, se o link abre a página dele na HBO Max ou no Disney+, onde falta apertar o play. */
+export const paginaSemPlay = (servico, link) =>
+  (servico === 'hbo' || servico === 'disney' ? lerPaginaDeTitulo(servico, link)?.id ?? null : null);
 
 /** Links achados pela extensão, por título: { "movie-1": { hbo: { link, alvo } } }. */
 export function criarAchados({ arquivo = fileURLToPath(new URL('./dados/achados.json', import.meta.url)) } = {}) {

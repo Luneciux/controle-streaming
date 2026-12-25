@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import QRCode from 'qrcode';
-import { criarAchados } from './achados.js';
+import { criarAchados, paginaSemPlay } from './achados.js';
 import { criarCatalogo, IDADES, PAISES, TEMAS } from './catalogo.js';
 import { ErroHttp, linkDeBusca, STREAMINGS, validarLink } from './comum.js';
 import { ACOES, criarControle } from './controle.js';
@@ -158,6 +158,12 @@ async function paginaInicial(chave, obterIp) {
 
 export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaRede, pessoas = criarPessoas(), catalogo = criarCatalogo({ assinados: pessoas.assinados }), disponibilidade = criarDisponibilidade(), controle = criarControle(), achados = criarAchados(), ponte = criarPonte({ controle, achados }) }) {
   /** O celular nunca manda o link do catálogo: só diz o título, e o link sai do que está salvo aqui. */
+  /** O link abre a página do filme, e não o vídeo: a extensão aperta o botão de assistir. */
+  async function playNaPagina(tipo, id, servico, alvo) {
+    const { titulo, original } = await catalogo.titulo({ tipo, id }).catch(() => ({})); // só ajuda a ler o botão
+    return { tipo, id, servico, alvo, nomes: [titulo, original].filter(Boolean) };
+  }
+
   async function escolherLink(pedido) {
     if (pedido.tipo !== undefined) {
       const tipo = tipoValido(pedido.tipo);
@@ -179,13 +185,13 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
         const direto = salvo && linksPara(salvo.dados, alvo)[servico];
         if (direto) return { link: validarLink(direto.link), proprio: direto.proprio };
         if (!achado.alvo) return { link: validarLink(achado.link), proprio: !alvo };
-        const { titulo, original } = await catalogo.titulo({ tipo, id }).catch(() => ({})); // só ajuda a ler o botão
-        const nomes = [titulo, original].filter(Boolean);
-        return { link: validarLink(achado.link), proprio: true, play: { tipo, id, servico, alvo: achado.alvo, nomes } };
+        return { link: validarLink(achado.link), proprio: true, play: await playNaPagina(tipo, id, servico, achado.alvo) };
       }
       const escolhido = linksPara(await disponibilidade.obter(tipo, id), alvo)[servico];
       if (!escolhido) throw new ErroHttp(404, `Não achei o link direto deste título para ${STREAMINGS[servico]}. Nada foi aberto.`);
-      return { link: validarLink(escolhido.link), proprio: escolhido.proprio };
+      const link = validarLink(escolhido.link);
+      const alvoDoPlay = tipo === 'movie' && paginaSemPlay(servico, link);
+      return { link, proprio: escolhido.proprio, ...(alvoDoPlay && { play: await playNaPagina(tipo, id, servico, alvoDoPlay) }) };
     }
     if (pedido.service !== undefined) {
       const servico = SERVICOS.find((s) => s.id === pedido.service);

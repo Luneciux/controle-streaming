@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import './extensao/regras.js';
-import { criarAchados, montarLink } from './achados.js';
+import { criarAchados, montarLink, paginaSemPlay } from './achados.js';
 import { criarPonte, ORIGEM_EXTENSAO } from './ponte.js';
 import { criarServidor } from './servidor.js';
 
@@ -155,6 +155,22 @@ test('busca: só escolhe quando há um único resultado com o nome igual', () =>
   assert.equal(escolher([item('a', ['1917'])], { nomes: ['1917'], ano: 2019, tipo: 'movie' }), 'a');
   assert.equal(escolher([item('a', ['The Truman Show'])], { nomes: ['The Truman'], ano: null, tipo: 'movie' }), 'nenhum');
   assert.equal(escolher([item('a', ['千と千尋の神隠し'])], { nomes: ['千と千尋の神隠し'], ano: 2001, tipo: 'movie' }), 'a');
+});
+
+test('busca: lê os botões da página de um filme já começado na HBO', () => {
+  const ler = (t) => ehDeAssistir(t, ESTRELA.nomes);
+  assert.equal(ler('\u2066\u2068Retomar A Estrela de Belém, 1 hora 25 minutos para terminar\u2069\u2069'), 'retomar');
+  assert.equal(ler('Retomar A Estrela de Belém, 25 minutos para terminar'), 'retomar');
+  for (const t of ['\u2066\u2068Reiniciar A Estrela de Belém\u2069\u2069', 'Reiniciar', '\u2066\u2068Assistir trailer de A Estrela de Belém\u2069\u2069', 'Trailer',
+    'Continuar para terminar', 'Continuar para terminar a compra', 'Retomar Outro Filme, 25 minutos para terminar']) assert.equal(ler(t), null, t);
+});
+
+test('link que abre a página do filme, e não o vídeo, pede o play', () => {
+  const id = '387ff19b-87e5-44c8-bf97-f67e5f614a8c';
+  assert.equal(paginaSemPlay('hbo', `https://play.hbomax.com/movie/${id}`), id);
+  assert.equal(paginaSemPlay('disney', `https://www.disneyplus.com/browse/entity-${id}`), id);
+  assert.equal(paginaSemPlay('hbo', `https://play.hbomax.com/video/watch/${id}`), null);
+  assert.equal(paginaSemPlay('netflix', 'https://www.netflix.com/watch/81234567'), null);
 });
 
 test('busca: nunca confunde compra, trailer ou perfil com assistir', () => {

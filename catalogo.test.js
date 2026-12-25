@@ -7,6 +7,7 @@ import { criarAchados } from './achados.js';
 import { criarCatalogo } from './catalogo.js';
 import { lerChaves } from './comum.js';
 import { criarDisponibilidade, LIMITE_MENSAL, linksPara } from './disponibilidade.js';
+import { criarPonte } from './ponte.js';
 import { criarServidor } from './servidor.js';
 
 // Nenhum teste usa a internet: "buscar" devolve estas respostas simuladas.
@@ -58,6 +59,7 @@ let pedidos;
 let statusMotn;
 let chaves;
 let servidor;
+let ponte;
 let disponibilidade;
 const abertos = [];
 
@@ -87,8 +89,9 @@ beforeEach(async (t) => {
   const comum = { buscar, chaves: async () => chaves, agora: () => relogio };
   disponibilidade = criarDisponibilidade({ ...comum, pasta: await mkdtemp(path.join(pasta, 't-')) });
   servidor?.close();
+  ponte = criarPonte({ controle: { executar: async () => {} }, arquivo: path.join(await mkdtemp(path.join(pasta, 'p-')), 'opcoes.json') });
   servidor = criarServidor({
-    chave: CHAVE, abrir: async (l) => { abertos.push(l); }, catalogo: criarCatalogo(comum), disponibilidade,
+    ponte, chave: CHAVE, abrir: async (l) => { abertos.push(l); }, catalogo: criarCatalogo(comum), disponibilidade,
     achados: criarAchados({ arquivo: path.join(await mkdtemp(path.join(pasta, 'a-')), 'achados.json') }),
   });
   await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
@@ -321,4 +324,22 @@ test('logos, elenco, gêneros em português e imagem dos episódios não gastam 
   const [um, dois] = (await api('temporada/1/1')).dados;
   assert.deepEqual([um.imagem, um.duracao, dois.imagem, dois.duracao], ['/e1.jpg', 48, null, null]);
   assert.equal(pedidosMotn().length, 0);
+});
+
+test('link da MOTN que abre a página do filme na HBO manda a extensão apertar o play', async () => {
+  const id = '387ff19b-87e5-44c8-bf97-f67e5f614a8c';
+  const antes = SERIE.streamingOptions.br;
+  const pedidosDePlay = [];
+  const { assistirNaPagina } = ponte;
+  ponte.assistirNaPagina = (p) => { pedidosDePlay.push(p); return assistirNaPagina(p); };
+  TMDB['movie/50'] = { id: 50, title: 'Filme', original_title: 'Movie' };
+  SERIE.streamingOptions.br = [opcao('hbo', 'subscription', `https://play.hbomax.com/movie/${id}`)];
+  try {
+    assert.equal((await api('open', { tipo: 'movie', id: 50, service: 'hbo' })).status, 200);
+  } finally {
+    SERIE.streamingOptions.br = antes;
+    delete TMDB['movie/50'];
+  }
+  assert.deepEqual(abertos, [`https://play.hbomax.com/movie/${id}`]);
+  assert.deepEqual(pedidosDePlay, [{ tipo: 'movie', id: 50, servico: 'hbo', alvo: id, nomes: ['Filme', 'Movie'] }]);
 });
