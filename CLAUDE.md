@@ -1,6 +1,6 @@
 # Controle Streaming
 
-App local: um servidor Node no notebook Windows serve uma página para o celular, na mesma rede. O celular escolhe o título e o notebook abre no Chrome. Há um controle remoto (teclas enviadas por um auxiliar em PowerShell) e uma extensão opcional do Chrome. Textos e código em português.
+App local: um servidor Node no notebook Windows serve uma página para o celular, na mesma rede. O celular escolhe o título e o notebook abre no Chrome. No modo offline, a mesma página roda hospedada no GitHub Pages, e o celular funciona sem o notebook. Há um controle remoto (teclas enviadas por um auxiliar em PowerShell) e uma extensão opcional do Chrome. Textos e código em português.
 
 ## Regras
 
@@ -10,6 +10,7 @@ App local: um servidor Node no notebook Windows serve uma página para o celular
 - Nunca abra a porta 8765 para a internet (roteador, túnel ou similar).
 - Não pule, acelere, bloqueie nem esconda anúncios obrigatórios. A extensão só clica em botões de pular visíveis e habilitados. Ela nunca compra, aluga, assina nem troca de perfil.
 - O celular só envia ações de uma lista fixa. Nunca aceite tecla ou texto livre vindo dele.
+- A página hospedada é pública: nela só entra código. Chaves, listas e endereços ficam no celular e no notebook. A `MOTN_KEY` nunca sai do notebook.
 - Não gaste consultas da Movie of the Night (MOTN) em testes: use respostas falsas. O plano tem 1.000 por mês.
 - Não leia senhas, cookies ou dados do navegador.
 
@@ -37,17 +38,21 @@ Confira cada passo antes de ir para o próximo.
 | O vídeo abre pausado | HBO Max e Disney+ não tocam sozinhos. A extensão dá o play, ou use o botão do celular. |
 | As teclas não fazem nada | A janela do streaming precisa estar em primeiro plano no notebook. |
 | Extensão desligada depois de reiniciar o app | Normal. Ela volta ao abrir ou recarregar um streaming. |
+| O celular não conecta no modo offline | O endereço do notebook pode ter mudado: a pessoa lê o QR code e toca de novo em Habilitar modo offline. Se o Chrome bloqueou a rede local, ela libera nas permissões do site. |
+| O modo offline não mudou depois de um envio | Faltou `npm run versao`, ou o app precisa ser fechado e aberto de novo. |
 | Mudou algo em `extensao/` | A pessoa clica em recarregar em `chrome://extensions` e atualiza a aba do streaming. |
 
 ## Código
 
 - `servidor.js`: rotas, segurança e início. As rotas do celular ficam em `/c/CHAVE/`. As da extensão, em `/extensao/`, só aceitam o próprio notebook.
 - `catalogo.js`: TMDB, filtros, recomendações e fotos de perfil.
+- `casa.js` (regras de perfis e listas), `consultas.js`, `catalogo.js` e `comum.js` rodam no notebook e no celular: não podem usar nada do Node. `chaves.js` lê o `.env`.
 - `disponibilidade.js`: links da MOTN, com cache em `dados/` e limite mensal.
-- `pessoas.js`: streamings da casa, perfis, listas e histórico, em `dados/pessoas.json`.
+- `pessoas.js`: guarda streamings da casa, perfis, listas e histórico em `dados/pessoas.json`, e recebe o que o celular mudou longe (`sincronizar`).
 - `achados.js`: páginas que a extensão encontrou na busca do streaming.
-- `controle.js`: teclas no Windows. `ponte.js`: conversa com a extensão. `comum.js`: links aceitos e chaves.
-- `celular.html`, `estilo.css`, `app.js` e `celular/`: a página do celular, sem framework. Texto entra só por `textContent`.
+- `controle.js`: teclas no Windows. `ponte.js`: conversa com a extensão.
+- `index.html`, `estilo.css`, `app.js` e `celular/`: a página do celular, sem framework, igual nos dois modos. `celular/conexao.js` diz se o notebook está por perto. Texto entra só por `textContent`.
+- Só no modo offline: `celular/local.js` responde no lugar do notebook, `celular/guarda.js` grava no celular e `sw.js` guarda a página. O GitHub Pages publica a raiz da `main` a cada envio. Mudou algo que o `sw.js` lista? Rode `npm run versao` antes de enviar; o teste confere.
 - `fontes/`: a fonte Onest (licença OFL, no mesmo diretório), servida pelo próprio app.
 - `extensao/`: Manifest V3. O campo `key` do manifesto é público e mantém o id fixo que o servidor confere.
 

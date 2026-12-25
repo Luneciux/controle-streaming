@@ -9,6 +9,7 @@ Funciona com Netflix, Prime Video, HBO Max, Disney+ e Crunchyroll, no catálogo 
 - Mostra o catálogo com busca, filtros (idade, gênero, tema, duração e outros) e recomendações.
 - Tem perfis e listas compartilhadas entre os celulares da casa.
 - Abre o título no notebook e controla play, volume, avanço e tela cheia.
+- Com o modo offline, o catálogo e as listas funcionam com o notebook desligado. Quando ele liga, tudo sincroniza.
 - Com a extensão, mostra o tempo do vídeo, procura títulos dentro do streaming e clica nos botões de pular que o próprio site mostra.
 
 ## O que você precisa
@@ -34,6 +35,16 @@ Funciona com Netflix, Prime Video, HBO Max, Disney+ e Crunchyroll, no catálogo 
 1. No Chrome do notebook, abra `chrome://extensions`.
 2. Ligue o **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e escolha a pasta `extensao`.
+
+### Modo offline (opcional, Chrome no Android)
+
+1. Com o app aberto pelo QR code, toque no ícone do notebook, no menu, e em **Habilitar modo offline**.
+2. Abre a versão hospedada no GitHub Pages. Toque em **Conectar ao notebook** e permita o acesso à rede local.
+3. Toque de novo no ícone do notebook e em **Instalar na tela inicial**. Passe a usar esse app.
+
+O ponto verde no ícone do notebook mostra que ele está conectado e que dá para assistir. A página hospedada só tem o código. Listas, perfis e a chave do TMDB ficam no seu celular e no seu notebook. No iPhone, continue usando o app pelo QR code.
+
+Se você fez uma cópia (fork), ative o Pages nela e troque o endereço `luneciux.github.io` em `servidor.js` e em `celular/conexao.js`. Sem trocar, o app usa a página deste repositório.
 
 ## Limites
 

@@ -1,4 +1,4 @@
-import { ErroHttp, lerChaves, STREAMINGS } from './comum.js';
+import { ErroHttp, STREAMINGS } from './comum.js';
 
 const BASE = 'https://api.themoviedb.org/3/';
 const HORA = 60 * 60 * 1000;
@@ -74,8 +74,8 @@ function classificacao(dados) {
     .sort((a, b) => IDADES.indexOf(b) - IDADES.indexOf(a))[0] ?? null;
 }
 
-/** Catálogo do TMDB. */
-export function criarCatalogo({ buscar = fetch, chaves = lerChaves, agora = Date.now, assinados = async () => Object.keys(STREAMINGS) } = {}) {
+/** Catálogo do TMDB. Roda no notebook e também no celular, no modo offline: nada aqui pode depender do Node. */
+export function criarCatalogo({ buscar = fetch, chaves, agora = Date.now, assinados = async () => Object.keys(STREAMINGS) }) {
   const cache = new Map();
 
   async function consultar(caminho, parametros = {}) {
@@ -96,7 +96,7 @@ export function criarCatalogo({ buscar = fetch, chaves = lerChaves, agora = Date
       });
       if (resposta.ok) dados = await resposta.json();
     } catch {
-      throw new ErroHttp(502, 'O catálogo não respondeu. Confira a internet do notebook e tente de novo.');
+      throw new ErroHttp(502, 'O catálogo não respondeu. Confira a internet e tente de novo.');
     }
     if (resposta.status === 401) throw new ErroHttp(503, 'O TMDB recusou a chave. Em TMDB_TOKEN, use o Token de Leitura da API, que é o mais longo.');
     if (resposta.status === 404) throw new ErroHttp(404, 'Título não encontrado no catálogo.');

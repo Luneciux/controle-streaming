@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node servidor.js",
-    "test": "node --test"
+    "test": "node --test",
+    "versao": "node versao.js"
   },
   "dependencies": {
     "qrcode": "^1.5.4"

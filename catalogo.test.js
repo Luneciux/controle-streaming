@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import { criarAchados } from './achados.js';
 import { criarCatalogo } from './catalogo.js';
-import { lerChaves } from './comum.js';
+import { lerChaves } from './chaves.js';
 import { criarDisponibilidade, LIMITE_MENSAL, linksPara } from './disponibilidade.js';
 import { criarPonte } from './ponte.js';
 import { criarServidor } from './servidor.js';

@@ -3,11 +3,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import dgram from 'node:dgram';
 import { readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import { hostname } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import QRCode from 'qrcode';
 import { criarAchados, linkDoFilme, paginaSemPlay } from './achados.js';
-import { criarCatalogo, IDADES, PAISES, TEMAS } from './catalogo.js';
-import { ErroHttp, linkDeBusca, STREAMINGS, validarLink } from './comum.js';
+import { alvoDoItem, MUDANCAS } from './casa.js';
+import { criarCatalogo } from './catalogo.js';
+import { lerChaves } from './chaves.js';
+import { ErroHttp, linkDeBusca, numero, STREAMINGS, streamingValido, tipoValido, validarLink } from './comum.js';
+import { criarConsultas } from './consultas.js';
 import { ACOES, criarControle } from './controle.js';
 import { criarDisponibilidade, linksPara, PLANO_MENSAL } from './disponibilidade.js';
 import { criarPessoas } from './pessoas.js';
@@ -16,16 +20,20 @@ import { criarPonte, ORIGEM_EXTENSAO } from './ponte.js';
 const PORTA = 8765;
 const LIMITE_CORPO = 8 * 1024;
 const VIDEO_CURTO = 5 * 60; // trailer ou anúncio, e não o título
-const VISTO = 0.95; // daqui em diante, são os créditos
 const RITMO_PROGRESSO = 20_000;
+const LIMITE_SINCRONIA = 1024 * 1024;
+// A página hospedada do modo offline. Só ela, além da página do próprio notebook, pode ler as respostas.
+const ORIGEM_APP = 'https://luneciux.github.io';
 const LIMITE_FOTO = 220 * 1024; // a foto vai em base64
 const ARQUIVO_CHAVE = new URL('./chave.txt', import.meta.url);
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 const ARQUIVOS = {
-  '/': ['celular.html', 'text/html'],
+  '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
-  ...Object.fromEntries(['base', 'player', 'perfis', 'listas', 'titulo', 'catalogo'].map((m) => [`/celular/${m}.js`, [`celular/${m}.js`, 'text/javascript']])),
+  ...Object.fromEntries(['base', 'conexao', 'player', 'perfis', 'listas', 'titulo', 'catalogo'].map((m) => [`/celular/${m}.js`, [`celular/${m}.js`, 'text/javascript']])),
   '/fontes/texto.woff2': ['fontes/texto.woff2', 'font/woff2'],
+  '/manifesto.webmanifest': ['manifesto.webmanifest', 'application/manifest+json'],
+  '/icones/192.png': ['icones/192.png', 'image/png'],
   '/estilo.css': ['estilo.css', 'text/css'],
   '/teste': ['teste.html', 'text/html'],
 };
@@ -111,22 +119,6 @@ async function lerJson(req, limite = LIMITE_CORPO) {
   return dados;
 }
 
-function numero(valor, nome, { min = 1, max = 99_999_999 } = {}) {
-  const n = /^\d{1,8}$/.test(String(valor)) ? Number(valor) : NaN;
-  if (!(n >= min && n <= max)) throw new ErroHttp(400, `Valor inválido: ${nome}.`);
-  return n;
-}
-
-function tipoValido(tipo) {
-  if (tipo !== 'movie' && tipo !== 'tv') throw new ErroHttp(400, 'Valor inválido: tipo.');
-  return tipo;
-}
-
-function streamingValido(id) {
-  if (typeof id !== 'string' || !Object.hasOwn(STREAMINGS, id)) throw new ErroHttp(400, 'Streaming desconhecido.');
-  return id;
-}
-
 async function paginaInicial(chave, obterIp) {
   let ip;
   try {
@@ -156,7 +148,9 @@ async function paginaInicial(chave, obterIp) {
 </html>`;
 }
 
-export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaRede, pessoas = criarPessoas(), catalogo = criarCatalogo({ assinados: pessoas.assinados }), disponibilidade = criarDisponibilidade(), controle = criarControle(), achados = criarAchados(), ponte = criarPonte({ controle, achados }) }) {
+export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaRede, pessoas = criarPessoas(), chaves = lerChaves, catalogo = criarCatalogo({ assinados: pessoas.assinados, chaves }), disponibilidade = criarDisponibilidade(), controle = criarControle(), achados = criarAchados(), ponte = criarPonte({ controle, achados }) }) {
+  const consultar = criarConsultas({ catalogo, pessoas });
+
   /** O celular nunca manda o link do catálogo: só diz o título, e o link sai do que está salvo aqui. */
   /** O link abre a página do filme, e não o vídeo: a extensão aperta o botão de assistir. */
   async function playNaPagina(tipo, id, servico, alvo) {
@@ -202,96 +196,14 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
     return { link: validarLink(pedido.url), proprio: true };
   }
 
-  /** Filtros da tela Explorar. Tudo é número ou item de uma lista fixa. */
-  function lerFiltros(busca) {
-    const deLista = (nome, opcoes) => {
-      const valor = busca.get(nome);
-      if (!valor) return undefined;
-      if (!opcoes.includes(valor)) throw new ErroHttp(400, `Valor inválido: ${nome}.`);
-      return valor;
-    };
-    const deNumero = (nome, limites) => (busca.get(nome) ? numero(busca.get(nome), nome, limites) : undefined);
-    const generos = (busca.get('generos') || '').split(',').filter(Boolean).map((g) => numero(g, 'gênero'));
-    if (generos.length > 5) throw new ErroHttp(400, 'Escolha até 5 gêneros.');
-    return {
-      generos,
-      tema: deLista('tema', Object.keys(TEMAS)),
-      idade: deLista('idade', IDADES),
-      pais: deLista('pais', PAISES),
-      ordem: deLista('ordem', ['populares', 'nota', 'novos']),
-      de: deNumero('de', { min: 1900, max: 2100 }),
-      ate: deNumero('ate', { min: 1900, max: 2100 }),
-      nota: deNumero('nota', { max: 9 }),
-      duracao: deNumero('duracao', { max: 600 }),
-    };
-  }
-
-  /** Tela inicial de um perfil: continuar e recomendações. As outras fileiras o celular pede sozinho. */
-  async function telaInicial(perfil) {
-    const { perfis, listas } = await pessoas.tudo();
-    const chave = (i) => `${i.tipo}-${i.id}`;
-    const historicos = new Map(await Promise.all(perfis.map(async (p) => [p.id, await pessoas.historico(p.id)])));
-    const evitar = new Set([...(historicos.get(perfil) ?? []), ...listas.flatMap((l) => l.itens)].map(chave));
-
-    /** O que a pessoa salvou ou abriu, do mais recente para o mais antigo. */
-    const gostosDe = (id) => {
-      const salvos = listas.flatMap((l) => l.itens.filter((i) => i.por === id)).map((i) => ({ ...i, salvou: true }));
-      const abertos = (historicos.get(id) ?? []).map((i) => ({ ...i, salvou: false }));
-      return [...new Map([...abertos, ...salvos].sort((x, y) => y.em - x.em).map((i) => [chave(i), i])).values()];
-    };
-    const meus = gostosDe(perfil).slice(0, 6);
-    // Intercala os gostos de cada um, para nenhum dominar.
-    const deCadaUm = perfis.map((p) => gostosDe(p.id).slice(0, 3)).filter((g) => g.length);
-    const juntos = deCadaUm.length > 1 ? [0, 1, 2].flatMap((n) => deCadaUm.map((g) => g[n]).filter(Boolean)) : [];
-    const todos = new Set([...evitar, ...[...historicos.values()].flat().map(chave)]);
-    const [praVoce, paraJuntos] = await Promise.all([
-      meus.length ? catalogo.recomendar(meus, evitar) : [],
-      juntos.length ? catalogo.recomendar(juntos, todos) : [],
-    ]);
-    const parados = (historicos.get(perfil) ?? []).filter(({ progresso: p }) => !p || p.tempo / p.duracao < VISTO);
-    return { continuar: parados.slice(0, 10), praVoce, juntos: paraJuntos.map(({ porque, ...item }) => item) };
-  }
-
   async function consultarCatalogo(caminho, busca) {
-    const pagina = () => numero(busca.get('pagina') ?? '1', 'página', { max: 500 });
-    if (caminho === 'populares') {
-      const streaming = busca.get('streaming');
-      return catalogo.populares({
-        tipo: tipoValido(busca.get('tipo')),
-        streaming: streaming ? streamingValido(streaming) : null,
-        pagina: pagina(),
-        ...lerFiltros(busca),
-      });
-    }
-    if (caminho === 'filtros') {
-      return {
-        generos: await catalogo.generos(tipoValido(busca.get('tipo'))),
-        temas: Object.entries(TEMAS).map(([id, [nome]]) => ({ id, nome })),
-      };
-    }
-    if (caminho === 'logos') return catalogo.logos();
-    if (caminho === 'inicio') return telaInicial(busca.get('perfil') ?? '');
-    if (caminho === 'streamings') {
-      const alvos = (busca.get('titulos') ?? '').split(',').slice(0, 40).map((t) => {
-        const [tipo, id] = t.split('-');
-        return { tipo: tipoValido(tipo), id: numero(id, 'id') };
-      });
-      return catalogo.streamingsDe(alvos);
-    }
-    if (caminho === 'pessoas') return pessoas.tudo();
-    if (caminho === 'avatares') return catalogo.avatares((busca.get('q') ?? '').trim().slice(0, 100));
-    if (caminho === 'busca') {
-      const texto = (busca.get('q') ?? '').trim();
-      if (!texto || texto.length > 100) throw new ErroHttp(400, 'Escreva o nome de um filme ou série.');
-      return catalogo.procurar({ texto, pagina: pagina() });
-    }
+    const comum = await consultar(caminho, busca);
+    if (comum) return comum;
 
     if (caminho === 'uso') return { consultas: await disponibilidade.uso(), plano: PLANO_MENSAL };
 
     const [recurso, a, b, ...resto] = caminho.split('/');
     if (resto.length || b === undefined) return null;
-    if (recurso === 'parecidos') return catalogo.parecidos({ tipo: tipoValido(a), id: numero(b, 'id') });
-    if (recurso === 'titulo') return catalogo.titulo({ tipo: tipoValido(a), id: numero(b, 'id') });
     if (recurso === 'onde') { // só o que já está salvo: abrir a página do título não gasta consulta
       const [salvo, porBusca] = await Promise.all([disponibilidade.salvo(tipoValido(a), numero(b, 'id')), achados.de(a, numero(b, 'id'))]);
       const daCasa = await pessoas.assinados();
@@ -395,6 +307,10 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
 
     const partes = /^\/c\/([^/]*)(\/.*)?$/.exec(caminho);
     if (!partes) throw new ErroHttp(404, 'Não encontrado.');
+    if (req.headers.origin === ORIGEM_APP && /^\/(api|foto)\//.test(partes[2] ?? '')) {
+      res.setHeader('Access-Control-Allow-Origin', ORIGEM_APP);
+      res.setHeader('Vary', 'Origin');
+    }
     if (!chaveConfere(partes[1], chave)) throw new ErroHttp(403, 'Acesso negado.');
 
     const rota = `${req.method} ${partes[2] ?? ''}`;
@@ -430,29 +346,21 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
     }
     if (rota === 'POST /api/pular') return enviarJson(200, await ponte.definirPular((await lerJson(req)).ligado));
     if (rota === 'GET /api/player') return enviarJson(200, await ponte.paraCelular());
-    if (rota === 'POST /api/perfil') return enviarJson(200, await pessoas.salvarPerfil(await lerJson(req)));
-    if (rota === 'POST /api/streamings') {
-      await pessoas.salvarStreamings(await lerJson(req));
-      return enviarJson(200, { ok: true });
-    }
     if (rota === 'POST /api/foto') return enviarJson(200, await pessoas.guardarFoto((await lerJson(req, LIMITE_FOTO)).jpeg));
-    if (rota === 'POST /api/lista') return enviarJson(200, await pessoas.salvarLista(await lerJson(req)));
-    if (rota === 'POST /api/lista/apagar') {
-      await pessoas.apagarLista(await lerJson(req));
-      return enviarJson(200, { ok: true });
-    }
-    if (rota === 'POST /api/lista/restaurar') {
-      await pessoas.restaurarLista(await lerJson(req));
-      return enviarJson(200, { ok: true });
-    }
     if (rota === 'POST /api/lista/item') {
-      const { lista, perfil, tipo, id, dentro, visto, passo } = await lerJson(req);
-      const alvo = { tipo: tipoValido(tipo), id: numero(id, 'id') };
-      if (visto !== undefined) await pessoas.marcarVisto({ lista, tipo, titulo: alvo.id, visto });
-      else if (passo !== undefined) await pessoas.mover({ lista, tipo, titulo: alvo.id, passo });
-      else if (dentro) await pessoas.porNaLista({ lista, perfil, titulo: await catalogo.titulo(alvo) });
-      else await pessoas.tirarDaLista({ lista, tipo, titulo: alvo.id });
-      return enviarJson(200, { ok: true });
+      const corpo = await lerJson(req);
+      return enviarJson(200, await pessoas.mudar('lista/item', corpo.dentro ? { ...corpo, titulo: await catalogo.titulo(alvoDoItem(corpo)) } : corpo));
+    }
+    const mudanca = req.method === 'POST' && partes[2].slice('/api/'.length);
+    if (mudanca && Object.hasOwn(MUDANCAS, mudanca)) return enviarJson(200, await pessoas.mudar(mudanca, await lerJson(req)));
+    if (rota === 'GET /api/quem') {
+      return enviarJson(200, { nome: hostname(), ip: await obterIp().catch(() => null), marca: await pessoas.marca() });
+    }
+    if (rota === 'POST /api/sincronizar') { // celular no modo offline: manda o que mudou e recebe a casa inteira
+      const { ops, token } = await lerJson(req, LIMITE_SINCRONIA);
+      const resposta = await pessoas.sincronizar(ops);
+      // O celular consulta o catálogo sozinho, com a mesma chave do TMDB. A da MOTN nunca sai do notebook.
+      return enviarJson(200, { ...resposta, ...(token === true && { token: (await chaves()).TMDB_TOKEN }) });
     }
     if (rota === 'POST /api/links') { // gasta uma consulta, a pedido da pessoa
       const { tipo, id } = await lerJson(req);

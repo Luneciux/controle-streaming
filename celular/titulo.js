@@ -1,4 +1,5 @@
 import { botao as fazerBotao, criar, criarAvatar, criarPoster, criarQuadro, enderecoDaImagem, enviar, icone, noStreaming, pedir, recado } from './base.js';
+import { abrirDispositivo, aoMudarConexao, conexao } from './conexao.js';
 import { cartao, salvarEmLista, situacaoNasListas } from './listas.js';
 import { carregarPessoas, casa } from './perfis.js';
 import { assistir } from './player.js';
@@ -89,14 +90,26 @@ function botaoConsultar(titulo, estado) {
   return botao;
 }
 
+/** Com o notebook desligado: onde assistir, segundo o catálogo. */
+function ondeSemNotebook(titulo) {
+  const nomes = titulo.reproduzir.map((s) => s.nome);
+  return [
+    criar('p', { texto: nomes.length ? `Está ${new Intl.ListFormat('pt-BR').format(nomes.map(noStreaming))}.` : 'Não está incluído em nenhum dos seus streamings, segundo o catálogo.' }),
+    ...(nomes.length ? [fazerBotao('Ligue o notebook para assistir', abrirDispositivo, { simbolo: 'notebook' })] : []),
+    ...(titulo.outros.length ? [criar('details', {}, criar('summary', { texto: 'Outras opções no Brasil' }), listarOfertas(titulo.outros))] : []),
+  ];
+}
+
 /** Sem consulta salva, vale o que o catálogo informa. */
 async function mostrarOnde(area, titulo, atual, estado) {
+  if (!conexao.ligado) return area.replaceChildren(...ondeSemNotebook(titulo));
   let onde = { salvo: false };
   try {
     onde = await pedir(`onde/${titulo.tipo}/${titulo.id}`);
   } catch { /* o catálogo já basta para mostrar a tela */ }
   if (!atual()) return;
   estado.salvo = onde.salvo;
+  if (!conexao.ligado) return; // desligou no meio
   const { outros } = onde.salvo ? onde : titulo;
   const achados = onde.achados ?? [];
   const reproduzir = [...(onde.salvo ? onde : titulo).reproduzir.filter((s) => !achados.some((a) => a.id === s.id)), ...achados];
@@ -160,7 +173,7 @@ function mostrarTemporadas(area, titulo, atual, estado) {
       if (!episodios.length) return lista.replaceChildren(criar('p', { texto: 'Nenhum episódio cadastrado.' }));
       lista.replaceChildren(...episodios.map((e) => {
         const nome = `${e.numero}. ${e.nome}`;
-        const reproduzir = e.reproduzir ?? titulo.reproduzir;
+        const reproduzir = conexao.ligado ? e.reproduzir ?? titulo.reproduzir : [];
         const pedido = { tipo: 'tv', id: titulo.id, temporada, episodio: e.numero };
         const botoes = reproduzir.map((s) => botaoReproduzir(s, pedido, nome, estado, titulo, reproduzir.length > 1 ? 'nome' : 'icone'));
         const el = criar('div', { classe: 'episodio' }, criarQuadro(e.imagem),
@@ -183,6 +196,9 @@ function mostrarTemporadas(area, titulo, atual, estado) {
 let vezTitulo = 0;
 /** Quem sai da tela descarta as respostas que ainda vão chegar. */
 export const sairDoTitulo = () => { vezTitulo += 1; };
+
+let aoMudar = () => {};
+aoMudarConexao(() => aoMudar());
 
 function duracao(minutos) {
   const h = Math.floor(minutos / 60);
@@ -268,6 +284,7 @@ export async function abrirTitulo(area, tipo, id) {
     }, () => {});
     const estado = { salvo: false, ocupado: false, recarregar: () => {} };
     let recarregarEpisodios = () => {};
+    aoMudar = () => estado.recarregar();
     estado.recarregar = () => {
       if (!atual()) return;
       mostrarOnde(onde, titulo, atual, estado);

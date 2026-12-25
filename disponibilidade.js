@@ -1,7 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ErroHttp, lerChaves, STREAMINGS, validarLink } from './comum.js';
+import { lerChaves } from './chaves.js';
+import { ErroHttp, STREAMINGS, validarLink } from './comum.js';
 
 const BASE = 'https://api.movieofthenight.com/v4/shows/';
 const DIA = 24 * 60 * 60 * 1000;

@@ -29,10 +29,23 @@ export function botao(texto, aoTocar, { classe, simbolo, rotulo } = {}) {
   return el;
 }
 
-export async function pedir(caminho, opcoes) {
+/** Na versão hospedada, celular/local.js responde no lugar do notebook. */
+export const hospedado = !/^\/c\/[^/]+\//.test(location.pathname);
+export const ganchos = {
+  atender: null,
+  foto: async (avatar) => `foto/${avatar.slice(5)}.jpg`,
+  pendentes: async () => 0,
+  aoSincronizar: () => {},
+};
+
+async function chamar(caminho, corpo, opcoes) {
+  if (ganchos.atender) return ganchos.atender(caminho, corpo, opcoes);
   let resposta;
   try {
-    resposta = await fetch(`api/${caminho}`, opcoes);
+    resposta = await fetch(`api/${caminho}`, {
+      ...(corpo && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }),
+      signal: opcoes?.espera && AbortSignal.timeout(opcoes.espera),
+    });
   } catch {
     throw new Error('Não consegui falar com o notebook. Confira se o programa está aberto e o Wi-Fi é o mesmo.');
   }
@@ -41,11 +54,8 @@ export async function pedir(caminho, opcoes) {
   return dados;
 }
 
-export const enviar = (caminho, corpo) => pedir(caminho, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(corpo),
-});
+export const pedir = (caminho, opcoes) => chamar(caminho, null, opcoes);
+export const enviar = (caminho, corpo) => chamar(caminho, corpo);
 
 /** Sem imagem, mostra o nome no mesmo espaço, para nada pular. */
 export function criarPoster(item, largura = 342) {
@@ -79,7 +89,8 @@ export function criarAvatar(perfil, classe = '') {
   if (!perfil?.avatar) return vazio();
   const img = criar('img', { classe: `avatar ${classe}`, alt: '', decoding: 'async' });
   img.addEventListener('error', () => img.replaceWith(vazio()));
-  img.src = perfil.avatar.startsWith('foto:') ? `foto/${perfil.avatar.slice(5)}.jpg` : `https://image.tmdb.org/t/p/w342${perfil.avatar}`;
+  if (perfil.avatar.startsWith('foto:')) ganchos.foto(perfil.avatar).then((endereco) => { img.src = endereco; }, () => img.replaceWith(vazio()));
+  else img.src = `https://image.tmdb.org/t/p/w342${perfil.avatar}`;
   return img;
 }
 

@@ -64,7 +64,7 @@ function carrossel(itens) {
     luz.replaceChildren(img);
     texto.replaceChildren(criar('h2', { texto: item.titulo }),
       criar('p', { texto: motivo(item) || [nomeDoTipo(item.tipo), item.ano, item.nota && `nota ${item.nota.toLocaleString('pt-BR')}`].filter(Boolean).join(' · ') }),
-      criar('div', { classe: 'acoes' }, criar('a', { classe: 'botao principal', href: `#/${item.tipo}/${item.id}` }, icone('play'), criar('span', { texto: 'Assistir' })),
+      criar('div', { classe: 'acoes' }, criar('a', { classe: 'botao principal', href: `#/${item.tipo}/${item.id}` }, icone('play'), criar('span', { classe: 'so-ligado', texto: 'Assistir' }), criar('span', { classe: 'so-desligado', texto: 'Ver título' })),
         botao('', () => salvarEmLista(item), { simbolo: 'mais', classe: 'redondo', rotulo: `Adicionar ${item.titulo} à lista` })));
   }
   const olho = new IntersectionObserver((entradas) => {

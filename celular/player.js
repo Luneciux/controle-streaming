@@ -1,4 +1,5 @@
 import { $, STREAMINGS, criar, criarPoster, enderecoDaImagem, enviar, icone, noStreaming, pedir, recado } from './base.js';
+import { conexao } from './conexao.js';
 import { casa } from './perfis.js';
 
 /* ---------- Controle do vídeo ---------- */
@@ -216,7 +217,7 @@ $('nao-era').addEventListener('click', async () => {
 
 let mexendoEmPular = false;
 export async function acompanhar() {
-  const interessa = !document.hidden && (!$('player').hidden || !$('faixa').hidden);
+  const interessa = conexao.ligado && !document.hidden && (!$('player').hidden || !$('faixa').hidden);
   if (interessa) {
     try {
       const { estado, pular, busca, extensao, extensaoAntiga } = await pedir('player');

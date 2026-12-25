@@ -1,6 +1,3 @@
-import { readFile } from 'node:fs/promises';
-
-const ARQUIVO_ENV = new URL('./.env', import.meta.url);
 const DOMINIOS = ['netflix.com', 'primevideo.com', 'hbomax.com', 'crunchyroll.com', 'disneyplus.com'];
 
 /** Os streamings assinados. Os ids são os mesmos da Streaming Availability API. */
@@ -50,18 +47,18 @@ export function linkDeBusca(servico, titulo) {
   return { link: validarLink(busca ? busca + encodeURIComponent(titulo) : PAGINAS_INICIAIS[servico]), comTitulo: Boolean(busca) };
 }
 
-/** Lê o .env a cada uso, para valer sem reiniciar o programa. */
-export async function lerChaves(arquivo = ARQUIVO_ENV) {
-  let texto = '';
-  try {
-    texto = await readFile(arquivo, 'utf8');
-  } catch (erro) {
-    if (erro.code !== 'ENOENT') throw erro;
-  }
-  const chaves = { TMDB_TOKEN: '', MOTN_KEY: '' };
-  for (const linha of texto.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const partes = /^\s*(TMDB_TOKEN|MOTN_KEY)\s*=(.*)$/.exec(linha);
-    if (partes) chaves[partes[1]] = partes[2].trim().replace(/^(["'])(.*)\1$/, '$2').trim();
-  }
-  return chaves;
+export function numero(valor, nome, { min = 1, max = 99_999_999 } = {}) {
+  const n = /^\d{1,8}$/.test(String(valor)) ? Number(valor) : NaN;
+  if (!(n >= min && n <= max)) throw new ErroHttp(400, `Valor inválido: ${nome}.`);
+  return n;
+}
+
+export function tipoValido(tipo) {
+  if (tipo !== 'movie' && tipo !== 'tv') throw new ErroHttp(400, 'Valor inválido: tipo.');
+  return tipo;
+}
+
+export function streamingValido(id) {
+  if (typeof id !== 'string' || !Object.hasOwn(STREAMINGS, id)) throw new ErroHttp(400, 'Streaming desconhecido.');
+  return id;
 }

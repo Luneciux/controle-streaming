@@ -2,10 +2,14 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://image.tmdb.org; font-src 'self'; connect-src 'self' data: https://api.themoviedb.org http://*:8765; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0c0b0a">
 <title>Controle Streaming</title>
+<link rel="manifest" href="manifesto.webmanifest">
+<link rel="icon" href="icones/192.png">
 <link rel="stylesheet" href="estilo.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -14,6 +18,8 @@
   <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
   <symbol id="i-listas" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4.5L6 20z"/></symbol>
+  <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M5 5.500h14v10H5zM2.500 18.500h19"/></symbol>
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 19.500h14"/></symbol>
   <symbol id="i-perfil" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.500 1.500 7.500 5.500"/></symbol>
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
@@ -59,12 +65,15 @@
 
   <section id="listas" hidden></section>
 
+  <section id="conectar" hidden></section>
+
   <section id="perfil" hidden>
     <div id="perfis"></div>
     <footer>
+      <div id="offline"></div>
       <a href="#/player">Controle do vídeo</a>
       <a href="#/sobre">Sobre e créditos</a>
-      <a href="teste">Teste de reprodução</a>
+      <a href="teste" id="ir-teste">Teste de reprodução</a>
       <p id="uso"></p>
     </footer>
   </section>
@@ -75,6 +84,7 @@
     <div id="capa"></div>
     <button id="minimizar" type="button" class="redondo" aria-label="Minimizar"><svg class="icone" aria-hidden="true"><use href="#i-desce"/></svg></button>
     <div class="base">
+      <button id="player-desligado" type="button" class="so-desligado"><svg class="icone" aria-hidden="true"><use href="#i-notebook"/></svg><span>Notebook desconectado</span></button>
       <div id="assistindo"></div>
       <div id="aviso-busca" hidden>
         <p id="busca-texto" role="status"></p>
@@ -98,7 +108,7 @@
           <button type="button" data-acao="fullscreen" aria-label="Entrar ou sair da tela cheia"><svg class="icone" aria-hidden="true"><use href="#i-tela"/></svg></button>
         </div>
       </div>
-      <div class="extras">
+      <div class="extras" id="extras">
         <button id="proximo" type="button" aria-label="Próximo episódio" hidden><svg class="icone" aria-hidden="true"><use href="#i-proximo"/></svg><span>Próximo</span></button>
         <a id="ver-titulo" class="botao" hidden><svg class="icone" aria-hidden="true"><use href="#i-episodios"/></svg><span>Episódios</span></a>
         <button id="fechar" type="button" aria-label="Fechar streaming"><svg class="icone" aria-hidden="true"><use href="#i-fechar"/></svg><span>Fechar</span></button>
@@ -128,6 +138,7 @@
     <a href="#/" data-tela="inicio" aria-label="Início"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg></a>
     <a href="#/buscar" data-tela="buscar" aria-label="Buscar"><svg class="icone" aria-hidden="true"><use href="#i-buscar"/></svg></a>
     <a href="#/listas" data-tela="listas" aria-label="Biblioteca"><svg class="icone" aria-hidden="true"><use href="#i-listas"/></svg></a>
+    <button type="button" id="conexao"><svg class="icone" aria-hidden="true"><use href="#i-notebook"/></svg><i></i></button>
     <a href="#/perfil" data-tela="perfil" aria-label="Perfil"><span id="nav-avatar"><svg class="icone" aria-hidden="true"><use href="#i-perfil"/></svg></span></a>
   </nav>
 </div>
