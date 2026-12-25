@@ -161,8 +161,10 @@ test('busca: lê os botões da página de um filme já começado na HBO', () => 
   const ler = (t) => ehDeAssistir(t, ESTRELA.nomes);
   assert.equal(ler('\u2066\u2068Retomar A Estrela de Belém, 1 hora 25 minutos para terminar\u2069\u2069'), 'retomar');
   assert.equal(ler('Retomar A Estrela de Belém, 25 minutos para terminar'), 'retomar');
+  for (const t of ['Retomar A Estrela de Belém, 25 min restantes', 'Continuar · 1h 25min restantes', 'Retomar 1h25min para terminar', 'Continuar assistindo, faltam 25 minutos',
+    'Resume The Star, 1 hour 25 minutes left', 'Resume 25m remaining', 'Resume The Star, 25 minutes to finish']) assert.equal(ler(t), 'retomar', t);
   for (const t of ['\u2066\u2068Reiniciar A Estrela de Belém\u2069\u2069', 'Reiniciar', '\u2066\u2068Assistir trailer de A Estrela de Belém\u2069\u2069', 'Trailer',
-    'Continuar para terminar', 'Continuar para terminar a compra', 'Retomar Outro Filme, 25 minutos para terminar']) assert.equal(ler(t), null, t);
+    'Continuar para terminar', 'Continuar para terminar a compra', 'Continuar aluguel, 25 horas restantes', 'Alugar, 48 horas para terminar', 'Continuar assinatura', 'Resume trailer, 1 min left', 'Retomar Outro Filme, 25 minutos para terminar']) assert.equal(ler(t), null, t);
 });
 
 test('link que abre a página do filme, e não o vídeo, pede o play', () => {

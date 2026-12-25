@@ -26,6 +26,17 @@ export function montarLink(servico, href, tipo) {
 export const paginaSemPlay = (servico, link) =>
   (servico === 'hbo' || servico === 'disney' ? lerPaginaDeTitulo(servico, link)?.id ?? null : null);
 
+/** Filme cujo link é só a página do título: na Netflix e no Prime Video há um endereço que já abre o vídeo. */
+export function linkDoFilme(servico, link) {
+  const url = new URL(link);
+  if (servico === 'netflix' && /\/title\/\d+\/?$/.test(url.pathname)) return montarLink(servico, link, 'movie').link;
+  if (servico !== 'prime' || !/\/detail(\/|$)/.test(url.pathname)) return link;
+  const gti = url.searchParams.get('gti');
+  if (gti) return validarLink(`https://www.primevideo.com/detail/${encodeURIComponent(gti)}?autoplay=1`);
+  url.searchParams.set('autoplay', '1');
+  return validarLink(url.href);
+}
+
 /** Links achados pela extensão, por título: { "movie-1": { hbo: { link, alvo } } }. */
 export function criarAchados({ arquivo = fileURLToPath(new URL('./dados/achados.json', import.meta.url)) } = {}) {
   let fila = Promise.resolve();

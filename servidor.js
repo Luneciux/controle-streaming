@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import QRCode from 'qrcode';
-import { criarAchados, paginaSemPlay } from './achados.js';
+import { criarAchados, linkDoFilme, paginaSemPlay } from './achados.js';
 import { criarCatalogo, IDADES, PAISES, TEMAS } from './catalogo.js';
 import { ErroHttp, linkDeBusca, STREAMINGS, validarLink } from './comum.js';
 import { ACOES, criarControle } from './controle.js';
@@ -189,7 +189,7 @@ export function criarServidor({ chave, abrir = abrirNoNavegador, obterIp = ipDaR
       }
       const escolhido = linksPara(await disponibilidade.obter(tipo, id), alvo)[servico];
       if (!escolhido) throw new ErroHttp(404, `Não achei o link direto deste título para ${STREAMINGS[servico]}. Nada foi aberto.`);
-      const link = validarLink(escolhido.link);
+      const link = validarLink(tipo === 'movie' ? linkDoFilme(servico, escolhido.link) : escolhido.link);
       const alvoDoPlay = tipo === 'movie' && paginaSemPlay(servico, link);
       return { link, proprio: escolhido.proprio, ...(alvoDoPlay && { play: await playNaPagina(tipo, id, servico, alvoDoPlay) }) };
     }

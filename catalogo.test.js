@@ -326,20 +326,27 @@ test('logos, elenco, gêneros em português e imagem dos episódios não gastam 
   assert.equal(pedidosMotn().length, 0);
 });
 
-test('link da MOTN que abre a página do filme na HBO manda a extensão apertar o play', async () => {
+test('filme cujo link é só a página do título começa a tocar nos quatro streamings', async () => {
   const id = '387ff19b-87e5-44c8-bf97-f67e5f614a8c';
+  const paginas = {
+    netflix: ['https://www.netflix.com/title/81234567', 'https://www.netflix.com/watch/81234567'],
+    prime: ['https://app.primevideo.com/detail?gti=amzn1.dv.gti.ab-1', 'https://www.primevideo.com/detail/amzn1.dv.gti.ab-1?autoplay=1'],
+    hbo: [`https://play.hbomax.com/movie/${id}`],
+    disney: [`https://www.disneyplus.com/browse/entity-${id}`],
+  };
   const antes = SERIE.streamingOptions.br;
   const pedidosDePlay = [];
   const { assistirNaPagina } = ponte;
   ponte.assistirNaPagina = (p) => { pedidosDePlay.push(p); return assistirNaPagina(p); };
   TMDB['movie/50'] = { id: 50, title: 'Filme', original_title: 'Movie' };
-  SERIE.streamingOptions.br = [opcao('hbo', 'subscription', `https://play.hbomax.com/movie/${id}`)];
+  SERIE.streamingOptions.br = Object.entries(paginas).map(([servico, [link]]) => opcao(servico, 'subscription', link));
   try {
-    assert.equal((await api('open', { tipo: 'movie', id: 50, service: 'hbo' })).status, 200);
+    for (const service of Object.keys(paginas)) assert.equal((await api('open', { tipo: 'movie', id: 50, service })).status, 200, service);
   } finally {
     SERIE.streamingOptions.br = antes;
     delete TMDB['movie/50'];
   }
-  assert.deepEqual(abertos, [`https://play.hbomax.com/movie/${id}`]);
-  assert.deepEqual(pedidosDePlay, [{ tipo: 'movie', id: 50, servico: 'hbo', alvo: id, nomes: ['Filme', 'Movie'] }]);
+  assert.deepEqual(abertos, Object.values(paginas).map((p) => p.at(-1)));
+  // Netflix e Prime abrem o vídeo direto. Na HBO e no Disney+, a extensão aperta o botão.
+  assert.deepEqual(pedidosDePlay, ['hbo', 'disney'].map((servico) => ({ tipo: 'movie', id: 50, servico, alvo: id, nomes: ['Filme', 'Movie'] })));
 });
